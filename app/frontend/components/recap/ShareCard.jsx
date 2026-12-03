@@ -1,5 +1,5 @@
 'use client'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 
 const AMBER = '#FFB020'
 const AMBER_DEEP = '#FF6B5E'
@@ -137,6 +137,11 @@ export function drawRecapCard(ctx, d) {
 
 export default function ShareCard({ data }) {
   const canvasRef = useRef(null)
+  // Buttons used to do their work with zero feedback — a tap looked dead
+  // while the file was being rendered/shared. Every action now reports
+  // what happened.
+  const [actionMsg, setActionMsg] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const renderToCanvas = () => {
     const canvas = canvasRef.current
@@ -150,9 +155,12 @@ export default function ShareCard({ data }) {
 
   const downloadPNG = () => {
     const canvas = renderToCanvas()
-    if (!canvas) return
+    if (!canvas) { setActionMsg('Could not render the card — please try again.'); return }
+    setBusy(true)
+    setActionMsg('Rendering your card…')
     canvas.toBlob((blob) => {
-      if (!blob) return
+      setBusy(false)
+      if (!blob) { setActionMsg('Could not render the card — please try again.'); return }
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -161,21 +169,34 @@ export default function ShareCard({ data }) {
       a.click()
       a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 4000)
+      setActionMsg('Downloaded — check your downloads folder.')
     }, 'image/png')
   }
 
   const shareCard = async () => {
     const canvas = renderToCanvas()
-    if (!canvas) return
+    if (!canvas) { setActionMsg('Could not render the card — please try again.'); return }
+    setBusy(true)
+    setActionMsg('Preparing your card…')
     const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'))
-    if (!blob) return
+    if (!blob) { setBusy(false); setActionMsg('Could not render the card — please try again.'); return }
     const file = new File([blob], 'nutriai-recap.png', { type: 'image/png' })
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: 'My NutriAI training recap', text: 'My week in training 💪' })
+        setBusy(false)
+        setActionMsg('Shared — nice one.')
         return
-      } catch (e) { /* user dismissed — fall through to download */ }
+      } catch (e) {
+        // User dismissed the sheet — that is a cancel, not a failure.
+        setBusy(false)
+        setActionMsg('Share cancelled — your card is still here if you want it.')
+        return
+      }
     }
+    // No native share on this device/browser: fall back to a download and say so.
+    setBusy(false)
+    setActionMsg('Sharing is not supported on this device — downloading the image instead.')
     downloadPNG()
   }
 
@@ -263,19 +284,25 @@ export default function ShareCard({ data }) {
 
       {/* Actions */}
       <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '20px', flexWrap: 'wrap' }}>
-        <button onClick={downloadPNG} style={{
+        <button onClick={downloadPNG} disabled={busy} style={{
           padding: '12px 28px', borderRadius: '14px', border: 'none',
           background: 'linear-gradient(135deg, #FF6B5E, #FFB020 55%, #7B61FF)',
-          color: '#000', fontWeight: 800, cursor: 'pointer', fontSize: '0.9rem',
-          boxShadow: '0 8px 28px rgba(255,107,94,0.35)'
-        }}>⬇️ Download PNG</button>
-        <button onClick={shareCard} style={{
+          color: '#000', fontWeight: 800, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem',
+          boxShadow: '0 8px 28px rgba(255,107,94,0.35)', opacity: busy ? 0.6 : 1
+        }}>{busy ? 'Working…' : '⬇️ Download PNG'}</button>
+        <button onClick={shareCard} disabled={busy} style={{
           padding: '12px 28px', borderRadius: '14px',
           border: '1px solid rgba(255,176,32,0.4)',
           background: 'rgba(255,176,32,0.1)',
-          color: '#FFB020', fontWeight: 700, cursor: 'pointer', fontSize: '0.9rem'
-        }}>📤 Share</button>
+          color: '#FFB020', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem',
+          opacity: busy ? 0.6 : 1
+        }}>{busy ? 'Working…' : '📤 Share'}</button>
       </div>
+      {actionMsg && (
+        <div role="status" style={{ textAlign: 'center', marginTop: '12px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+          {actionMsg}
+        </div>
+      )}
     </div>
   )
 }

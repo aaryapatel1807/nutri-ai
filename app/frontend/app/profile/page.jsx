@@ -128,7 +128,7 @@ function StatRing({ value, max, color, size=80, label, unit }) {
       </svg>
       <div style={{ position:'absolute', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center' }}>
         <div style={{ color, fontWeight:800, fontSize:'1rem', fontFamily:"'Clash Display',sans-serif" }}>{value ?? '–'}</div>
-        <div style={{ color:'#4B5563', fontSize:'0.6rem' }}>{unit}</div>
+        <div style={{ color:'var(--text-muted)', fontSize:'0.6rem' }}>{unit}</div>
       </div>
       <div style={{ color:'var(--text-muted)', fontSize:'0.72rem', marginTop:'6px' }}>{label}</div>
     </div>
@@ -416,7 +416,7 @@ export default function ProfilePage() {
   )
 
   const fieldLabel = (txt) => (
-    <div style={{ color:'#4B5563', fontSize:'0.7rem', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.06em', marginBottom:'4px' }}>
+    <div style={{ color:'var(--text-muted)', fontSize:'0.7rem', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.06em', marginBottom:'4px' }}>
       {txt}
     </div>
   )
@@ -656,7 +656,7 @@ export default function ProfilePage() {
                     minWidth:'64px'
                   }}>
                     <div style={{ color:s.color, fontFamily:"'Clash Display',sans-serif", fontSize:'1.2rem', fontWeight:900 }}>{s.val}</div>
-                    <div style={{ color:'#4B5563', fontSize:'0.68rem', marginTop:'2px' }}>{s.label}</div>
+                    <div style={{ color:'var(--text-muted)', fontSize:'0.68rem', marginTop:'2px' }}>{s.label}</div>
                   </div>
                 ))}
               </div>
@@ -893,7 +893,7 @@ export default function ProfilePage() {
                       }}>
                         <div>
                           <div style={{ color:'var(--text-faint)', fontSize:'0.82rem', fontWeight:600 }}>Export Data</div>
-                          <div style={{ color:'#4B5563', fontSize:'0.72rem' }}>Download your profile, meals, workouts, water & sleep as JSON</div>
+                          <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>Download your profile, meals, workouts, water & sleep as JSON</div>
                           {exportMsg && <div style={{ color: exportMsg.startsWith('Export failed') ? '#EF4444' : '#9DCE2C', fontSize:'0.72rem', marginTop:'4px' }}>{exportMsg}</div>}
                         </div>
                         <motion.button
@@ -917,7 +917,7 @@ export default function ProfilePage() {
                         }}>
                           <div>
                             <div style={{ color:'var(--text-faint)', fontSize:'0.82rem', fontWeight:600 }}>Reset Demo Data</div>
-                            <div style={{ color:'#4B5563', fontSize:'0.72rem' }}>Wipe everything you logged in this demo and restore the sample data</div>
+                            <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>Wipe everything you logged in this demo and restore the sample data</div>
                             {resetDemoMsg && <div style={{ color: resetDemoMsg.startsWith('Demo reset') ? '#9DCE2C' : '#FFB020', fontSize:'0.72rem', marginTop:'4px' }}>{resetDemoMsg}</div>}
                           </div>
                           <motion.button
@@ -945,7 +945,7 @@ export default function ProfilePage() {
                         }}>
                           <div>
                             <div style={{ color:'var(--text-faint)', fontSize:'0.82rem', fontWeight:600 }}>{a.label}</div>
-                            <div style={{ color:'#4B5563', fontSize:'0.72rem' }}>{a.desc}</div>
+                            <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>{a.desc}</div>
                           </div>
                           <span style={{ fontSize:'0.7rem', fontWeight:700, color:'#FFB020', border:'1px solid rgba(255,176,32,0.4)', borderRadius:'99px', padding:'3px 10px', whiteSpace:'nowrap' }}>Not available yet</span>
                         </div>
@@ -1021,7 +1021,7 @@ export default function ProfilePage() {
                       >
                         <div style={{ fontSize:'1.4rem', marginBottom:'6px' }}>{s.icon}</div>
                         <div style={{ color:s.color, fontFamily:"'Clash Display',sans-serif", fontSize:'1.5rem', fontWeight:900 }}>{s.val.toLocaleString()}</div>
-                        <div style={{ color:'#4B5563', fontSize:'0.7rem', marginTop:'2px' }}>{s.label} · {s.unit}</div>
+                        <div style={{ color:'var(--text-muted)', fontSize:'0.7rem', marginTop:'2px' }}>{s.label} · {s.unit}</div>
                       </motion.div>
                     ))}
                   </div>
@@ -1070,7 +1070,7 @@ export default function ProfilePage() {
                   </div>
                   <div style={{ display:'flex', justifyContent:'space-between' }}>
                     {weightHistory.map((d,i) => (
-                      <div key={d.date + i} style={{ color:'#4B5563', fontSize:'0.68rem', flex:1, textAlign:'center' }}>{d.date}</div>
+                      <div key={d.date + i} style={{ color:'var(--text-muted)', fontSize:'0.68rem', flex:1, textAlign:'center' }}>{d.date}</div>
                     ))}
                   </div>
                   </>
@@ -1156,7 +1156,7 @@ export default function ProfilePage() {
                           <span style={{ fontSize:'1.3rem' }}>{a.emoji}</span>
                           <div style={{ flex:1, textAlign:'left' }}>
                             <div style={{ color: profile.activity===a.id ? theme.primary : 'var(--text-faint)', fontWeight:600, fontSize:'0.88rem' }}>{a.label}</div>
-                            <div style={{ color:'#4B5563', fontSize:'0.72rem' }}>{a.desc}</div>
+                            <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>{a.desc}</div>
                           </div>
                           <div style={{ color: profile.activity===a.id ? theme.primary : '#374151', fontWeight:700, fontSize:'0.8rem' }}>×{a.multi}</div>
                         </motion.button>
@@ -1229,7 +1229,7 @@ export default function ProfilePage() {
                                 width:'44px', height:'44px', borderRadius:'12px',
                                 background: active ? `${theme.primary}20` : 'var(--border)',
                                 border:`2px solid ${active ? theme.primary : 'var(--border)'}`,
-                                color: active ? theme.primary : '#4B5563',
+                                color: active ? theme.primary : 'var(--text-muted)',
                                 fontWeight: active ? 800 : 400,
                                 cursor:'pointer', fontSize:'0.8rem',
                                 boxShadow: active ? `0 0 12px ${theme.primary}40` : 'none',
@@ -1239,7 +1239,7 @@ export default function ProfilePage() {
                           )
                         })}
                       </div>
-                      <div style={{ marginTop:'10px', color:'#4B5563', fontSize:'0.75rem' }}>
+                      <div style={{ marginTop:'10px', color:'var(--text-muted)', fontSize:'0.75rem' }}>
                         {profile.workoutDays.length} days/week selected
                       </div>
                     </div>
@@ -1325,7 +1325,7 @@ export default function ProfilePage() {
                               boxShadow: selectedAvatar===a.id ? `0 0 16px ${a.ring}60` : hovAvatar===a.id ? `0 0 10px ${a.ring}40` : 'none',
                               transition:'all 0.2s'
                             }}>{a.emoji}</div>
-                            <div style={{ color: selectedAvatar===a.id ? a.ring : '#4B5563', fontSize:'0.65rem', fontWeight:600 }}>{a.label}</div>
+                            <div style={{ color: selectedAvatar===a.id ? a.ring : 'var(--text-muted)', fontSize:'0.65rem', fontWeight:600 }}>{a.label}</div>
                           </motion.div>
                         ))}
                       </div>
@@ -1405,7 +1405,7 @@ export default function ProfilePage() {
                     <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.05rem', fontWeight:700, margin:'0 0 6px' }}>
                       🔔 Notification Preferences
                     </h3>
-                    <p style={{ color:'#4B5563', fontSize:'0.8rem', margin:'0 0 20px' }}>Control what NutriAI notifies you about</p>
+                    <p style={{ color:'var(--text-muted)', fontSize:'0.8rem', margin:'0 0 20px' }}>Control what NutriAI notifies you about</p>
                     <p style={{ color:'#FFB020', fontSize:'0.78rem', margin:'0 0 16px', background:'rgba(255,176,32,0.08)', border:'1px solid rgba(255,176,32,0.25)', borderRadius:'10px', padding:'8px 12px' }}>Coming soon — these switches are shown for preview and don&apos;t change anything yet.</p>
                     {NOTIF_OPTS.map((n,i) => (
                       <motion.div key={n.id}
@@ -1483,7 +1483,7 @@ export default function ProfilePage() {
                     <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.05rem', fontWeight:700, margin:'0 0 6px' }}>
                       🔒 Privacy Settings
                     </h3>
-                    <p style={{ color:'#4B5563', fontSize:'0.8rem', margin:'0 0 20px' }}>Manage what others can see about you</p>
+                    <p style={{ color:'var(--text-muted)', fontSize:'0.8rem', margin:'0 0 20px' }}>Manage what others can see about you</p>
                     <p style={{ color:'#FFB020', fontSize:'0.78rem', margin:'0 0 16px', background:'rgba(255,176,32,0.08)', border:'1px solid rgba(255,176,32,0.25)', borderRadius:'10px', padding:'8px 12px' }}>Coming soon — these switches are shown for preview and don&apos;t change anything yet.</p>
                     {PRIVACY_OPTS.map((p,i) => (
                       <motion.div key={p.id}
@@ -1536,13 +1536,13 @@ export default function ProfilePage() {
                             </svg>
                             <div style={{ position:'absolute', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center' }}>
                               <div style={{ color, fontWeight:900, fontSize:'1.4rem', fontFamily:"'Clash Display',sans-serif" }}>{score}</div>
-                              <div style={{ color:'#4B5563', fontSize:'0.58rem' }}>Score</div>
+                              <div style={{ color:'var(--text-muted)', fontSize:'0.58rem' }}>Score</div>
                             </div>
                           </div>
                           <div style={{ color:color, textAlign:'center', fontWeight:700, fontSize:'0.88rem', marginBottom:'8px' }}>
                             {score > 70 ? '🛡️ Well Protected' : score > 40 ? '⚠️ Moderate' : '🔓 Very Open'}
                           </div>
-                          <div style={{ color:'#4B5563', textAlign:'center', fontSize:'0.75rem', lineHeight:1.5 }}>
+                          <div style={{ color:'var(--text-muted)', textAlign:'center', fontSize:'0.75rem', lineHeight:1.5 }}>
                             {Object.values(privacyS).filter(Boolean).length} of {PRIVACY_OPTS.length} privacy options active
                           </div>
                         </>
@@ -1589,7 +1589,7 @@ export default function ProfilePage() {
                           background: connected ? `${app.color}15` : 'var(--border)',
                           border:`1px solid ${connected ? app.color+'30' : 'var(--border)'}`,
                           borderRadius:'99px', padding:'3px 10px',
-                          color: connected ? app.color : '#4B5563',
+                          color: connected ? app.color : 'var(--text-muted)',
                           fontSize:'0.68rem', fontWeight:700
                         }}>{connected ? '● Connected' : 'Disconnected'}</div>
                       </div>
@@ -1764,7 +1764,7 @@ export default function ProfilePage() {
                           border:`2px solid ${selectedAvatar===a.id ? a.ring : 'transparent'}`,
                           transition:'all 0.2s'
                         }}>{a.emoji}</div>
-                        <div style={{ color: selectedAvatar===a.id ? a.ring : '#4B5563', fontSize:'0.68rem', fontWeight:selectedAvatar===a.id?700:400 }}>
+                        <div style={{ color: selectedAvatar===a.id ? a.ring : 'var(--text-muted)', fontSize:'0.68rem', fontWeight:selectedAvatar===a.id?700:400 }}>
                           {a.label}
                         </div>
                       </motion.div>
@@ -1773,7 +1773,7 @@ export default function ProfilePage() {
 
                   {/* Frame picker */}
                   <div style={{ marginBottom:'20px' }}>
-                    <div style={{ color:'#4B5563', fontSize:'0.72rem', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:'10px' }}>
+                    <div style={{ color:'var(--text-muted)', fontSize:'0.72rem', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:'10px' }}>
                       Avatar Frame
                     </div>
                     <div style={{ display:'flex', gap:'8px', flexWrap:'wrap' }}>

@@ -1,7 +1,7 @@
 'use client'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
 
-export default function ForecastChart({ actualData, forecastData }) {
+export default function ForecastChart({ actualData, forecastData, unit = 'kg' }) {
   const combinedData = [
     ...actualData.map(d => ({ ...d, type: 'actual' })),
     ...forecastData.map(d => ({ ...d, type: 'forecast' }))
@@ -12,7 +12,7 @@ export default function ForecastChart({ actualData, forecastData }) {
       return (
         <div className="glass rounded-lg p-2">
           <p className="text-[var(--text-primary)] text-sm">
-            {payload[0].value.toFixed(1)} kg
+            {payload[0].value.toFixed(1)} {unit}
           </p>
         </div>
       )

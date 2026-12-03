@@ -40,8 +40,15 @@ router.post('/', authMiddleware, async (req, res) => {
     const { content, image } = req.body
     if (!content) return res.status(400).json({ error: 'Content is required' })
 
-    const post = await prisma.post.create({
+    const created = await prisma.post.create({
       data: { userId: req.userId, content, image: image || null }
+    })
+    // Return the post WITH its author — the feed renders post.user.name, and
+    // returning the bare row made every fresh post show as "Anonymous"
+    // until the next reload.
+    const post = await prisma.post.findUnique({
+      where: { id: created.id },
+      include: { user: { select: { id: true, name: true } } }
     })
     res.status(201).json(post)
   } catch (err) {

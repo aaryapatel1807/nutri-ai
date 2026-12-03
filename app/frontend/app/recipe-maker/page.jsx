@@ -767,7 +767,7 @@ export default function RecipeMaker() {
                               border:'1px solid var(--border)'
                             }}>
                               <div style={{ color:m.color, fontWeight:700, fontSize:'0.85rem' }}>{m.val}</div>
-                              <div style={{ color:'#4B5563', fontSize:'0.68rem', marginTop:'2px' }}>{m.label}</div>
+                              <div style={{ color:'var(--text-muted)', fontSize:'0.68rem', marginTop:'2px' }}>{m.label}</div>
                             </div>
                           ))}
                         </div>
@@ -842,8 +842,8 @@ export default function RecipeMaker() {
                 position:'fixed', inset:0, zIndex:200,
                 background:'var(--shadow-color)',
                 backdropFilter:'blur(12px)',
-                display:'flex', alignItems:'center',
-                justifyContent:'center', padding:'20px'
+                display:'flex', alignItems:'flex-start',
+                justifyContent:'center', padding:'20px', overflowY:'auto'
               }}
               onClick={e => e.target===e.currentTarget && setSelected(null)}
             >
@@ -854,8 +854,8 @@ export default function RecipeMaker() {
                 transition={{ type:'spring', stiffness:300, damping:25 }}
                 style={{
                   width:'100%', maxWidth:'680px',
-                  maxHeight:'85vh', overflowY:'auto',
-                  background:'rgba(14,14,20,0.98)',
+                  maxHeight:'calc(100dvh - 40px)', overflowY:'auto', margin:'auto',
+                  background:'var(--card-solid)',
                   backdropFilter:'blur(40px)',
                   border:`1px solid ${selected.color}30`,
                   borderRadius:'28px',

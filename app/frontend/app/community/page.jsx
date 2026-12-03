@@ -23,7 +23,7 @@ function timeAgo(iso) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
-function PostCard({ post, isOwn, onKudos, onDelete }) {
+function PostCard({ post, isOwn, onKudos, onDelete, deleteArmed }) {
   const [popping, setPopping] = useState(false)
   const [liked, setLiked] = useState(false)
 
@@ -69,15 +69,20 @@ function PostCard({ post, isOwn, onKudos, onDelete }) {
         {isOwn && (
           <button
             onClick={() => onDelete(post.id)}
-            title="Delete post"
+            title={deleteArmed ? 'Tap again to confirm delete' : 'Delete post'}
             style={{
-              background: 'transparent', border: 'none', cursor: 'pointer',
-              color: 'var(--text-muted)', padding: '0.4rem', borderRadius: 10,
+              background: deleteArmed ? 'rgba(255,107,107,0.15)' : 'transparent',
+              border: deleteArmed ? '1px solid rgba(255,107,107,0.5)' : 'none',
+              cursor: 'pointer',
+              color: deleteArmed ? '#FF6B6B' : 'var(--text-muted)',
+              padding: '0.4rem 0.6rem', borderRadius: 10,
+              fontSize: '0.75rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px',
             }}
             onMouseEnter={(e) => (e.currentTarget.style.color = '#FF6B6B')}
-            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
+            onMouseLeave={(e) => (e.currentTarget.style.color = deleteArmed ? '#FF6B6B' : 'var(--text-muted)')}
           >
-            <Trash2 size={17} />
+            <Trash2 size={15} />
+            {deleteArmed ? 'Confirm?' : ''}
           </button>
         )}
       </div>
@@ -176,8 +181,16 @@ export default function CommunityPage() {
     }
   }, [])
 
+  // Two-tap in-app confirm — window.confirm is auto-dismissed (returns
+  // false) by headless/embedded browsers, so it silently blocked deletes.
+  const [deleteArmedId, setDeleteArmedId] = useState(null)
   const handleDelete = useCallback(async (id) => {
-    if (!window.confirm('Delete this post?')) return
+    if (deleteArmedId !== id) {
+      setDeleteArmedId(id)
+      setTimeout(() => setDeleteArmedId((cur) => (cur === id ? null : cur)), 5000)
+      return
+    }
+    setDeleteArmedId(null)
     const prev = posts
     setPosts((p) => p.filter((x) => x.id !== id))
     try {
@@ -186,7 +199,7 @@ export default function CommunityPage() {
       setPosts(prev)
       alert('Could not delete the post. Please try again.')
     }
-  }, [posts])
+  }, [posts, deleteArmedId])
 
   const overLimit = draft.length > MAX_LEN
 
@@ -248,6 +261,7 @@ export default function CommunityPage() {
               isOwn={currentUserId && post.user?.id === currentUserId}
               onKudos={handleKudos}
               onDelete={handleDelete}
+              deleteArmed={deleteArmedId === post.id}
             />
           ))}
         </AnimatePresence>

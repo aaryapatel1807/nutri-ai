@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
-import api from '../../lib/api'
+import api, { ml } from '../../lib/api'
+import ForecastChart from '../../components/charts/ForecastChart'
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid
 } from 'recharts'
@@ -48,6 +49,7 @@ function CardTitle({ icon: Icon, children, hint }) {
 const num = { fontVariantNumeric: 'tabular-nums' }
 
 function readinessColor(score) {
+  if (score == null) return 'var(--text-muted)'
   if (score >= 85) return '#2ECC71'
   if (score >= 70) return '#1FA8C9'
   if (score >= 50) return '#4FD3ED'
@@ -58,7 +60,8 @@ function readinessColor(score) {
 function ReadinessRing({ score }) {
   const size = 168, stroke = 14, r = (size - stroke) / 2
   const c = 2 * Math.PI * r
-  const color = readinessColor(score)
+  const shown = score ?? 0
+  const color = score == null ? 'var(--text-muted)' : readinessColor(score)
   return (
     <div style={{ position: 'relative', width: size, height: size }}>
       <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
@@ -73,7 +76,7 @@ function ReadinessRing({ score }) {
         position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center'
       }}>
-        <span style={{ fontSize: 40, fontWeight: 800, color: 'var(--text-primary)', ...num }}>{score}</span>
+        <span style={{ fontSize: 40, fontWeight: 800, color: 'var(--text-primary)', ...num }}>{score ?? '—'}</span>
         <span style={{ fontSize: 11, letterSpacing: 2, color: 'var(--text-muted)', fontWeight: 600 }}>READINESS</span>
       </div>
     </div>
@@ -129,12 +132,32 @@ export default function CoachPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
-  const [soreness, setSoreness] = useState(3)
+  // Soreness is a logged input, not a default: null until the user taps a
+  // value today. Persisted per-day so a reload keeps today's log but never
+  // carries yesterday's soreness into today's score.
+  const [soreness, setSorenessState] = useState(() => {
+    try {
+      const raw = localStorage.getItem('nutriai_soreness')
+      if (!raw) return null
+      const { date, value } = JSON.parse(raw)
+      return date === todayLocal() && Number.isInteger(value) && value >= 1 && value <= 5 ? value : null
+    } catch { return null }
+  })
+  const setSoreness = (v) => {
+    setSorenessState(v)
+    try {
+      if (v == null) localStorage.removeItem('nutriai_soreness')
+      else localStorage.setItem('nutriai_soreness', JSON.stringify({ date: todayLocal(), value: v }))
+    } catch {}
+  }
   const [sleepDate, setSleepDate] = useState(todayLocal())
   const [sleepHours, setSleepHours] = useState(7.5)
   const [sleepQuality, setSleepQuality] = useState(3)
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState(null)
+  const [forecast, setForecast] = useState(null)
+  const [forecastLoading, setForecastLoading] = useState(false)
+  const [forecastError, setForecastError] = useState('')
 
   const fetchCore = useCallback(async () => {
     setLoading(true)
@@ -157,12 +180,51 @@ export default function CoachPage() {
 
   const fetchReadiness = useCallback(async (s) => {
     try {
-      const res = await api.get(`/api/coaching/readiness?soreness=${s}`)
+      const res = await api.get(s == null ? '/api/coaching/readiness' : `/api/coaching/readiness?soreness=${s}`)
       setReadiness(res.data)
     } catch { /* readiness is advisory — never block the page */ }
   }, [])
 
+  // 7-day nutrition outlook: the AI forecast endpoint + ForecastChart were
+  // both shipped but never wired to any page. This calls the endpoint with
+  // the user's REAL last-7-days nutrition and renders what comes back —
+  // defensively, because the model returns free-form JSON.
+  const fetchForecast = useCallback(async () => {
+    setForecastLoading(true)
+    setForecastError('')
+    try {
+      const weekRes = await api.get('/api/meals/weekly')
+      const weekly = Array.isArray(weekRes.data) ? weekRes.data : []
+      const res = await ml.forecast({ historical_data: weekly })
+      const data = res.data || {}
+      const numOf = (item) => {
+        if (typeof item === 'number') return item
+        if (item && typeof item === 'object') {
+          const v = item.calories ?? item.kcal ?? item.value ?? item.predictedCalories
+          return Number.isFinite(Number(v)) ? Number(v) : null
+        }
+        return null
+      }
+      const forecastPts = (Array.isArray(data.forecast) ? data.forecast : [])
+        .map(item => ({ value: numOf(item), label: (item && item.day) || (item && item.date) || '' }))
+        .filter(p => p.value != null)
+      const recs = (Array.isArray(data.recommendations) ? data.recommendations : [])
+        .map(r => (typeof r === 'string' ? r : (r?.text || r?.title || r?.recommendation || '')))
+        .filter(Boolean)
+      setForecast({ weekly, forecastPts, recommendations: recs, raw: data.raw || '' })
+    } catch (e) {
+      setForecastError(e?.response?.data?.error || 'Forecast unavailable right now — your logged week is still shown below.')
+      try {
+        const weekRes = await api.get('/api/meals/weekly')
+        setForecast({ weekly: Array.isArray(weekRes.data) ? weekRes.data : [], forecastPts: [], recommendations: [] })
+      } catch { /* keep the error state */ }
+    } finally {
+      setForecastLoading(false)
+    }
+  }, [])
+
   useEffect(() => { fetchCore() }, [fetchCore])
+  useEffect(() => { fetchForecast() }, [fetchForecast])
   useEffect(() => { fetchReadiness(soreness) }, [soreness, fetchReadiness])
 
   const saveSleep = async () => {
@@ -235,21 +297,21 @@ export default function CoachPage() {
             Today's readiness
           </CardTitle>
           <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
-            <ReadinessRing score={readiness?.score ?? 70} />
+            <ReadinessRing score={readiness?.score ?? null} />
             <div style={{ flex: 1, minWidth: 180 }}>
               <div style={{
                 display: 'inline-block', padding: '5px 14px', borderRadius: 999,
-                background: `${readinessColor(readiness?.score ?? 70)}1f`,
-                color: readinessColor(readiness?.score ?? 70),
+                background: `${readinessColor(readiness?.score)}1f`,
+                color: readinessColor(readiness?.score),
                 fontWeight: 700, fontSize: 13, letterSpacing: 1, marginBottom: 10
               }}>
-                {(readiness?.zone || 'STEADY').toUpperCase()}
+                {readiness?.score == null ? 'NOT ENOUGH DATA' : (readiness?.zone || '').toUpperCase()}
               </div>
               <p style={{ margin: '0 0 16px', fontSize: 14, color: 'var(--text-primary)', lineHeight: 1.55 }}>
                 {readiness?.suggestion || 'Log sleep and workouts to sharpen this score.'}
               </p>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 8, fontWeight: 600 }}>
-                MUSCLE SORENESS
+                MUSCLE SORENESS {soreness == null ? '— TAP TO LOG TODAY' : '— LOGGED TODAY'}
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 {[1, 2, 3, 4, 5].map(v => (
@@ -268,7 +330,16 @@ export default function CoachPage() {
           </div>
           {readiness?.dataQuality === 'none' && (
             <p style={{ margin: '16px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
-              No sleep or workout data yet — showing a neutral baseline. Log a night's sleep below to personalise this.
+              No readiness score yet — log a night's sleep below, a workout, or today's soreness and it will appear here.
+            </p>
+          )}
+          {readiness?.dataQuality === 'partial' && (
+            <p style={{ margin: '16px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
+              Partial score — based only on {[
+                readiness?.components?.sleep != null ? 'sleep' : null,
+                readiness?.components?.strain != null ? 'recent training' : null,
+                readiness?.components?.soreness != null ? 'soreness' : null,
+              ].filter(Boolean).join(' + ') || 'what you have logged so far'}. Log the rest to sharpen it.
             </p>
           )}
         </Card>
@@ -401,6 +472,64 @@ export default function CoachPage() {
           </p>
         </Card>
 
+        {/* 7-day nutrition outlook — real week + AI forecast */}
+        <Card style={{ gridColumn: '1 / -1' }}>
+          <CardTitle icon={Flame} hint="AI estimate from your logged week — not medical advice">
+            7-day nutrition outlook
+          </CardTitle>
+          {forecastLoading && !forecast ? (
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>Asking the AI for your outlook…</p>
+          ) : (
+            <>
+              {forecastError && (
+                <p style={{ margin: '0 0 12px', fontSize: 13.5, color: '#FFB020' }}>{forecastError}</p>
+              )}
+              {forecast?.forecastPts?.length >= 2 ? (
+                <>
+                  <ForecastChart
+                    actualData={(forecast.weekly || []).map(d => ({ value: d.cal || 0 }))}
+                    forecastData={forecast.forecastPts}
+                    unit="kcal"
+                  />
+                  <div style={{ display: 'flex', gap: 16, fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                    <span><span style={{ color: '#FF6B5E' }}>━</span> Logged calories</span>
+                    <span><span style={{ color: '#7B61FF' }}>┄</span> AI forecast</span>
+                  </div>
+                </>
+              ) : (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: 12 }}>
+                  {(forecast?.weekly || []).map((d, i) => (
+                    <div key={d.day + i} style={{ flex: 1, minWidth: 64, textAlign: 'center', background: 'var(--card-highlight)', borderRadius: 12, padding: '10px 4px' }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>{d.day}</div>
+                      <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-primary)', ...num }}>{d.cal || 0}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>kcal</div>
+                    </div>
+                  ))}
+                  {(!forecast?.weekly || forecast.weekly.length === 0) && (
+                    <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)' }}>No meals logged this week yet — log a meal and the outlook will have something to work from.</p>
+                  )}
+                </div>
+              )}
+              {(forecast?.recommendations?.length || 0) > 0 && (
+                <ul style={{ margin: '14px 0 0', paddingLeft: 20, fontSize: 13.5, color: 'var(--text-primary)', lineHeight: 1.7 }}>
+                  {forecast.recommendations.map((r, i) => (<li key={i}>{r}</li>))}
+                </ul>
+              )}
+              {forecast && !forecastLoading && forecast.forecastPts.length < 2 && forecast.recommendations.length === 0 && !forecastError && (
+                <p style={{ margin: '12px 0 0', fontSize: 13.5, color: 'var(--text-muted)' }}>
+                  The AI did not return a usable day-by-day forecast — your logged week above is still accurate.
+                </p>
+              )}
+              <button onClick={fetchForecast} disabled={forecastLoading}
+                style={{ marginTop: 14, background: 'none', border: '1px solid var(--card-border)', borderRadius: 99,
+                  padding: '7px 16px', color: 'var(--text-muted)', fontSize: 12.5, fontWeight: 700,
+                  cursor: forecastLoading ? 'wait' : 'pointer' }}>
+                {forecastLoading ? 'Refreshing…' : 'Refresh outlook'}
+              </button>
+            </>
+          )}
+        </Card>
+
         {/* How it works */}
         <Card style={{ gridColumn: '1 / -1' }}>
           <CardTitle icon={Moon} hint="No black boxes">
@@ -410,7 +539,7 @@ export default function CoachPage() {
             <li>Your <b style={{ color: 'var(--text-primary)' }}>weight trend</b> is fitted with linear regression — the slope is your true rate of change, noise filtered out.</li>
             <li>Mass change becomes energy: <b style={{ color: 'var(--text-primary)' }}>1 kg ≈ 7,700 kcal</b>, so a −0.5 kg/week trend means a −550 kcal/day balance.</li>
             <li><b style={{ color: 'var(--text-primary)' }}>True expenditure = average intake − energy balance.</b> Eating 2,000 kcal while losing 550/day means you burn ~2,550.</li>
-            <li>Readiness blends <b style={{ color: 'var(--text-primary)' }}>sleep (50%)</b>, <b style={{ color: 'var(--text-primary)' }}>recent training strain (30%)</b> and <b style={{ color: 'var(--text-primary)' }}>soreness (20%)</b> into one morning score.</li>
+            <li>Readiness blends <b style={{ color: 'var(--text-primary)' }}>sleep (50%)</b>, <b style={{ color: 'var(--text-primary)' }}>recent training strain (30%)</b> and <b style={{ color: 'var(--text-primary)' }}>logged soreness (20%)</b> into one morning score. A part you have not logged is left out — never guessed — and a day with no training is not counted as perfectly recovered.</li>
           </ol>
         </Card>
       </div>

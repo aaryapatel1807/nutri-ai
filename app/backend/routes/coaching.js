@@ -236,8 +236,17 @@ router.get('/targets', authMiddleware, async (req, res) => {
 //              ideal, blended with subjective quality (1-5).
 //   30% recent training strain: sessions + calories in the last 48h —
 //              heavy recent load lowers readiness.
-//   20% soreness: self-reported 1-5 via ?soreness (default 3).
-// Missing components degrade to a neutral 70; no data at all -> 70 'Steady'.
+//   20% soreness: self-reported 1-5 via ?soreness — ONLY when the user has
+//              actually logged it today. Never defaulted.
+//
+// Honesty rules (fixed 3 Dec 2026 — the old formula scored a user with zero
+// workouts as strain 100, which with sleep alone produced 85 'Peak'):
+//   * A missing component is EXCLUDED and the remaining weights are
+//     renormalised — it is never silently filled in with a neutral value.
+//     In particular, zero workouts in 48h means "no strain data", not
+//     "perfectly recovered".
+//   * No components at all -> score null, zone null, dataQuality 'none'.
+//     The frontend shows an honest "not enough data" state, never 70 'Steady'.
 // ---------------------------------------------------------------------------
 
 function readinessZone(score) {
@@ -254,11 +263,14 @@ const ZONE_ADVICE = {
   Recover: 'Take it easy today — light movement, extra sleep and hydrate well.'
 }
 
-// GET /api/coaching/readiness?soreness=1-5
+// GET /api/coaching/readiness?soreness=1-5 (soreness optional — only when logged)
 router.get('/readiness', authMiddleware, async (req, res) => {
   try {
-    let soreness = Number(req.query.soreness)
-    if (!Number.isInteger(soreness) || soreness < 1 || soreness > 5) soreness = 3
+    // Soreness is a LOGGED input: valid 1-5 only when the client sends it.
+    // An absent/invalid value means "not logged today", never a silent 3.
+    const rawSoreness = Number(req.query.soreness)
+    const sorenessLogged = Number.isInteger(rawSoreness) && rawSoreness >= 1 && rawSoreness <= 5
+    const soreness = sorenessLogged ? rawSoreness : null
 
     const now = new Date()
     const sleepCutoff = new Date(now.getTime() - 40 * 3600 * 1000)
@@ -285,28 +297,43 @@ router.get('/readiness', authMiddleware, async (req, res) => {
       sleepScore = Math.round(0.6 * hoursScore + 0.4 * qualityScore)
     }
 
-    const recentKcal = recentWorkouts.reduce((a, w) => a + (Number(w.calories) || 0), 0)
-    const strainScore = Math.max(0, Math.round(100 - (recentWorkouts.length * 15 + recentKcal / 40)))
+    // Strain only exists when the user actually trained: zero sessions in
+    // 48h is "no strain data", NOT a perfect 100 that inflates the score.
+    let strainScore = null
+    if (recentWorkouts.length > 0) {
+      const recentKcal = recentWorkouts.reduce((a, w) => a + (Number(w.calories) || 0), 0)
+      strainScore = Math.max(0, Math.round(100 - (recentWorkouts.length * 15 + recentKcal / 40)))
+    }
 
-    const sorenessScore = (6 - soreness) * 25 // 1 -> 100, 5 -> 25
+    const sorenessScore = sorenessLogged ? (6 - soreness) * 25 : null // 1 -> 100, 5 -> 25
 
-    const hasAnyData = lastSleep || recentWorkouts.length > 0 || req.query.soreness !== undefined
-    const score = hasAnyData
-      ? Math.round(0.5 * (sleepScore ?? 70) + 0.3 * strainScore + 0.2 * sorenessScore)
-      : 70
+    // Weighted mean over the components that actually exist; missing ones
+    // are excluded and the weights renormalise. Nothing present -> no score.
+    const parts = [
+      { weight: 0.5, value: sleepScore },
+      { weight: 0.3, value: strainScore },
+      { weight: 0.2, value: sorenessScore },
+    ].filter(p => p.value != null)
+    const totalWeight = parts.reduce((a, p) => a + p.weight, 0)
+    const score = totalWeight > 0
+      ? Math.round(parts.reduce((a, p) => a + p.weight * p.value, 0) / totalWeight)
+      : null
+    const zone = score == null ? null : readinessZone(score)
 
-    const zone = readinessZone(score)
     res.status(200).json({
       score, zone,
-      suggestion: ZONE_ADVICE[zone],
+      suggestion: score == null
+        ? 'Not enough data yet — log last night\'s sleep, a workout, or today\'s soreness to get your readiness score.'
+        : ZONE_ADVICE[zone],
       soreness,
+      sorenessLogged,
       components: {
         sleep: sleepScore,
         strain: strainScore,
         soreness: sorenessScore,
         sessionsLast48h: recentWorkouts.length
       },
-      dataQuality: hasAnyData ? (lastSleep ? 'good' : 'partial') : 'none'
+      dataQuality: totalWeight === 0 ? 'none' : (lastSleep ? 'good' : 'partial')
     })
   } catch (err) {
     console.error('Coaching readiness error:', err.message)

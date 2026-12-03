@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import CountUp from 'react-countup'
 import api, { getCurrentUser, getTodayNutrition, getWeeklyNutrition, getUserXP, badges, isDemoUser } from '../../lib/api'
+import { searchFoods } from '../../lib/foods-db'
 import useIsMobile from '../../lib/useIsMobile'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 import LogWeight from '@/components/shared/LogWeight'
@@ -83,6 +84,9 @@ export default function Dashboard() {
   const [addingWater, setAddingWater] = useState(false)
   const [waterError, setWaterError] = useState('')
   const [query, setQuery] = useState('')
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [notifReadiness, setNotifReadiness] = useState(null)
+  const [notifHasNew, setNotifHasNew] = useState(false)
   const [searchFocus, setSearchFocus] = useState(false)
   const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return { y: n.getFullYear(), m: n.getMonth() } })
   const [selDay, setSelDay] = useState(() => new Date().toISOString().split('T')[0])
@@ -208,6 +212,35 @@ export default function Dashboard() {
     return allWorkouts.filter(w => new Date(w.completedAt || w.date || 0) >= weekAgo)
   }, [allWorkouts])
   const weekMinutes = weekWorkouts.reduce((a, w) => a + (w.duration || 0), 0)
+  useEffect(() => {
+    try {
+      const seen = JSON.parse(localStorage.getItem('nutriai_notif_seen') || '{}')
+      setNotifHasNew(realBadges.length > (seen.badges || 0) || (stats?.streak || 0) > (seen.streak || 0))
+    } catch {}
+  }, [realBadges.length, stats?.streak])
+
+  const toggleNotif = async () => {
+    const next = !notifOpen
+    setNotifOpen(next)
+    if (!next) return
+    try {
+      localStorage.setItem('nutriai_notif_seen', JSON.stringify({ badges: realBadges.length, streak: stats?.streak || 0 }))
+    } catch {}
+    setNotifHasNew(false)
+    if (notifReadiness) return
+    try {
+      // Reuse today's logged soreness (same key the Coach page writes) so
+      // the readiness shown here agrees with the Coach page.
+      let q = ''
+      try {
+        const sr = JSON.parse(localStorage.getItem('nutriai_soreness') || 'null')
+        if (sr?.date === new Date().toLocaleDateString('en-CA') && sr.value) q = `?soreness=${sr.value}`
+      } catch {}
+      const r = await api.get(`/api/coaching/readiness${q}`)
+      setNotifReadiness(r.data)
+    } catch { /* panel still shows streak/badges/week without readiness */ }
+  }
+
   const sleepByDay = useMemo(() => {
     const m = {}
     sleepLogs.forEach(l => { m[new Date(l.date).toISOString().split('T')[0]] = l })
@@ -229,7 +262,14 @@ export default function Dashboard() {
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return []
-    return DESTINATIONS.filter(d => (d.label + ' ' + d.keys).toLowerCase().includes(q)).slice(0, 6)
+    const pages = DESTINATIONS.filter(d => (d.label + ' ' + d.keys).toLowerCase().includes(q)).slice(0, 4)
+    // Foods first-class: "dal" now finds Dal Tadka etc. instead of nothing.
+    const foods = searchFoods(q, 3).map(f => ({
+      label: `${f.name} · ${f.kcal} kcal`,
+      href: '/meal-logger',
+      keys: 'food',
+    }))
+    return [...pages, ...foods].slice(0, 6)
   }, [query])
 
   const age = ageFromDob(profile?.dob)
@@ -363,7 +403,7 @@ export default function Dashboard() {
                 transition={{ duration: 0.15 }}
                 style={{ position: 'absolute', top: 'calc(100% + 8px)', left: 0, right: 0, zIndex: 50, ...glass, borderRadius: '18px', padding: '8px', overflow: 'hidden' }}>
                 {searchResults.map(r => (
-                  <div key={r.href} onMouseDown={() => { window.location.href = r.href }}
+                  <div key={r.href + '|' + r.label} onMouseDown={() => { window.location.href = r.href }}
                     style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px',
                       borderRadius: '12px', cursor: 'pointer', color: 'var(--text-primary)', fontSize: '0.88rem' }}
                     onMouseEnter={e => e.currentTarget.style.background = 'var(--track)'}
@@ -379,14 +419,51 @@ export default function Dashboard() {
 
         {/* bell + profile */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ position: 'relative' }}>
           <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.94 }}
-            onClick={() => window.location.href = '/recap'}
+            onClick={toggleNotif}
+            aria-label="Notifications"
             style={{ ...glass, borderRadius: '50%', width: '44px', height: '44px', display: 'flex',
               alignItems: 'center', justifyContent: 'center', cursor: 'pointer', position: 'relative', padding: 0 }}>
             <Bell size={18} style={{ color: 'var(--text-primary)' }} />
-            {(stats?.streak > 0) && <span style={{ position: 'absolute', top: '9px', right: '11px', width: '8px', height: '8px',
+            {notifHasNew && <span style={{ position: 'absolute', top: '9px', right: '11px', width: '8px', height: '8px',
               borderRadius: '50%', background: '#15B2CF', border: '2px solid var(--card-solid)' }} />}
           </motion.button>
+          <AnimatePresence>
+            {notifOpen && (
+              <>
+              <div onClick={() => setNotifOpen(false)}
+                style={{ position: 'fixed', inset: 0, zIndex: 55 }} />
+              <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.15 }}
+                style={{ position: 'absolute', top: 'calc(100% + 10px)', right: 0, zIndex: 60, width: 'min(320px, 86vw)',
+                  ...glass, borderRadius: '18px', padding: '8px', overflow: 'hidden' }}>
+                <div style={{ padding: '10px 12px 6px', fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+                  Notifications
+                </div>
+                {[
+                  (stats?.streak || 0) > 0 && { icon: '🔥', text: `${stats.streak}-day streak — log today to keep it alive` },
+                  realBadges.length > 0 && { icon: '🏅', text: `${realBadges.length} badge${realBadges.length === 1 ? '' : 's'} unlocked · ${(userXP?.totalXP || 0).toLocaleString('en-GB')} XP earned` },
+                  notifReadiness?.score != null
+                    ? { icon: '⚡', text: `Readiness ${notifReadiness.score} · ${notifReadiness.zone || ''}` }
+                    : { icon: '⚡', text: 'Readiness — log sleep, a workout or soreness to get your score' },
+                  { icon: '🏋️', text: weekWorkouts.length > 0 ? `${weekWorkouts.length} workout${weekWorkouts.length === 1 ? '' : 's'} · ${weekMinutes} min this week` : 'No workouts this week yet' },
+                ].filter(Boolean).map((n, i) => (
+                  <div key={i} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '10px 12px',
+                    borderRadius: '12px', color: 'var(--text-primary)', fontSize: '0.85rem', lineHeight: 1.45 }}>
+                    <span>{n.icon}</span><span>{n.text}</span>
+                  </div>
+                ))}
+                <div onClick={() => { window.location.href = '/recap' }}
+                  style={{ marginTop: '4px', padding: '10px 12px', borderRadius: '12px', cursor: 'pointer',
+                    color: '#15B2CF', fontSize: '0.85rem', fontWeight: 700, borderTop: '1px solid var(--border)' }}>
+                  View weekly recap →
+                </div>
+              </motion.div>
+              </>
+            )}
+          </AnimatePresence>
+          </div>
           <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
             onClick={() => window.location.href = '/profile'}
             style={{ ...glass, borderRadius: '99px', padding: '6px 14px 6px 6px', display: 'flex',
@@ -421,6 +498,7 @@ export default function Dashboard() {
           <div style={{ height: '52px', marginBottom: '8px' }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={weekChart} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+                <YAxis hide domain={[0, Math.max(goalCals, ...weekChart.map(d => d.cal || 0), 1)]} />
                 <Bar dataKey="cal" radius={[4, 4, 4, 4]}>
                   {weekChart.map((d, i) => (
                     <Cell key={i} fill={i === weekChart.length - 1 ? '#FF6B5E' : 'rgba(255, 107, 94,0.35)'} />
@@ -478,6 +556,7 @@ export default function Dashboard() {
             {last7Nights.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={last7Nights.map(l => ({ h: l.hours }))} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+                  <YAxis hide domain={[0, 10]} />
                   <Bar dataKey="h" radius={[4, 4, 4, 4]}>
                     {last7Nights.map((l, i) => (
                       <Cell key={i} fill={i === last7Nights.length - 1 ? '#5B5BD6' : 'rgba(91, 91, 214,0.35)'} />
@@ -602,7 +681,7 @@ export default function Dashboard() {
                     </defs>
                     <XAxis dataKey="day" tickLine={false} axisLine={false}
                       tick={{ fill: 'var(--text-muted)', fontSize: 11, fontFamily: "'Satoshi',sans-serif" }} dy={6} />
-                    <YAxis tickLine={false} axisLine={false} width={44}
+                    <YAxis tickLine={false} axisLine={false} width={44} domain={[0, 'dataMax']}
                       tick={{ fill: 'var(--text-muted)', fontSize: 10, fontFamily: "'Satoshi',sans-serif" }}
                       tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v} />
                     <Tooltip

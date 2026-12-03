@@ -402,7 +402,7 @@ export default function MealPlanPage() {
                   }}>
                     <div style={{ fontSize:'1.2rem', marginBottom:'4px' }}>{s.icon}</div>
                     <div style={{ color:s.color, fontWeight:700, fontSize:'0.82rem' }}>{s.val}</div>
-                    <div style={{ color:'#4B5563', fontSize:'0.7rem', marginTop:'2px' }}>{s.label}</div>
+                    <div style={{ color:'var(--text-muted)', fontSize:'0.7rem', marginTop:'2px' }}>{s.label}</div>
                   </div>
                 ))}
               </div>
@@ -479,7 +479,7 @@ export default function MealPlanPage() {
                 {/* Filters */}
                 <div style={{ marginBottom:'24px', display:'flex', flexDirection:'column', gap:'10px' }}>
                   <div style={{ display:'flex', gap:'8px', flexWrap:'wrap', alignItems:'center' }}>
-                    <span style={{ color:'#4B5563', fontSize:'0.75rem', fontWeight:600, textTransform:'uppercase', letterSpacing:'0.05em', minWidth:'70px' }}>Goal</span>
+                    <span style={{ color:'var(--text-muted)', fontSize:'0.75rem', fontWeight:600, textTransform:'uppercase', letterSpacing:'0.05em', minWidth:'70px' }}>Goal</span>
                     {['All','Muscle Building','Fat Loss','Maintenance','Ketosis'].map(g => (
                       <motion.button key={g} whileHover={{ scale:1.05 }} whileTap={{ scale:0.95 }}
                         onClick={() => setActiveGoal(g)}
@@ -494,7 +494,7 @@ export default function MealPlanPage() {
                     ))}
                   </div>
                   <div style={{ display:'flex', gap:'8px', flexWrap:'wrap', alignItems:'center' }}>
-                    <span style={{ color:'#4B5563', fontSize:'0.75rem', fontWeight:600, textTransform:'uppercase', letterSpacing:'0.05em', minWidth:'70px' }}>Level</span>
+                    <span style={{ color:'var(--text-muted)', fontSize:'0.75rem', fontWeight:600, textTransform:'uppercase', letterSpacing:'0.05em', minWidth:'70px' }}>Level</span>
                     {DIFFICULTIES.map(d => {
                       const active = activeDifficulty===d
                       return (
@@ -512,7 +512,7 @@ export default function MealPlanPage() {
                     })}
                   </div>
                   <div style={{ display:'flex', gap:'8px', flexWrap:'wrap', alignItems:'center' }}>
-                    <span style={{ color:'#4B5563', fontSize:'0.75rem', fontWeight:600, textTransform:'uppercase', letterSpacing:'0.05em', minWidth:'70px' }}>Diet</span>
+                    <span style={{ color:'var(--text-muted)', fontSize:'0.75rem', fontWeight:600, textTransform:'uppercase', letterSpacing:'0.05em', minWidth:'70px' }}>Diet</span>
                     {DIET_TYPES.map(dt => (
                       <motion.button key={dt} whileHover={{ scale:1.05 }} whileTap={{ scale:0.95 }}
                         onClick={() => setActiveDiet(dt)}
@@ -871,7 +871,7 @@ export default function MealPlanPage() {
                                 boxShadow: (d.cal || 0) >= goal * 0.97 ? '0 0 16px rgba(255,107,94,0.4)' : 'none'
                               }}
                             />
-                            <div style={{ color:'#4B5563', fontSize:'0.7rem', marginTop:'6px', fontWeight:600 }}>{d.day}</div>
+                            <div style={{ color:'var(--text-muted)', fontSize:'0.7rem', marginTop:'6px', fontWeight:600 }}>{d.day}</div>
                           </div>
                           )
                         })
@@ -937,9 +937,9 @@ export default function MealPlanPage() {
                     <table style={{ width:'100%', borderCollapse:'separate', borderSpacing:'6px' }}>
                       <thead>
                         <tr>
-                          <th style={{ color:'#4B5563', fontSize:'0.72rem', textAlign:'left', padding:'4px 8px' }}>Macro</th>
+                          <th style={{ color:'var(--text-muted)', fontSize:'0.72rem', textAlign:'left', padding:'4px 8px' }}>Macro</th>
                           {DAYS.map(d => (
-                            <th key={d} style={{ color:'#4B5563', fontSize:'0.72rem', textAlign:'center', padding:'4px 8px' }}>{d.slice(0,3)}</th>
+                            <th key={d} style={{ color:'var(--text-muted)', fontSize:'0.72rem', textAlign:'center', padding:'4px 8px' }}>{d.slice(0,3)}</th>
                           ))}
                         </tr>
                       </thead>
@@ -1063,11 +1063,11 @@ export default function MealPlanPage() {
                                 <span style={{ fontSize:'1.1rem' }}>{item.emoji}</span>
                                 <div>
                                   <div style={{
-                                    color: checked ? '#4B5563' : 'var(--text-faint)',
+                                    color: checked ? 'var(--text-muted)' : 'var(--text-faint)',
                                     fontSize:'0.85rem', fontWeight:500,
                                     textDecoration: checked ? 'line-through' : 'none'
                                   }}>{item.item}</div>
-                                  <div style={{ color:'#4B5563', fontSize:'0.7rem' }}>{item.qty} · {item.cal} kcal/100g</div>
+                                  <div style={{ color:'var(--text-muted)', fontSize:'0.7rem' }}>{item.qty} · {item.cal} kcal/100g</div>
                                 </div>
                               </div>
                               <span style={{ color:catColor, fontWeight:700, fontSize:'0.85rem' }}>{item.price}</span>
@@ -1120,12 +1120,12 @@ export default function MealPlanPage() {
                           <div style={{ display:'flex', alignItems:'center', gap:'8px' }}>
                             <span>{m.icon}</span>
                             <span style={{ color:'var(--text-primary)', fontWeight:600 }}>{m.label}</span>
-                            <span style={{ color:'#4B5563', fontSize:'0.75rem' }}>{m.desc}</span>
+                            <span style={{ color:'var(--text-muted)', fontSize:'0.75rem' }}>{m.desc}</span>
                           </div>
                           <div style={{ textAlign:'right' }}>
                             <span style={{ color:m.color, fontFamily:"'Clash Display',sans-serif", fontSize:'1.4rem', fontWeight:800 }}>{m.val}</span>
                             <span style={{ color:'var(--text-muted)', fontSize:'0.8rem' }}> {m.unit}</span>
-                            <div style={{ color:'#4B5563', fontSize:'0.7rem' }}>{m.pct}% of calories</div>
+                            <div style={{ color:'var(--text-muted)', fontSize:'0.7rem' }}>{m.pct}% of calories</div>
                           </div>
                         </div>
                         <div style={{ height:'10px', background:'var(--border)', borderRadius:'99px', overflow:'hidden' }}>
@@ -1445,8 +1445,8 @@ export default function MealPlanPage() {
                 position:'fixed', inset:0, zIndex:200,
                 background:'var(--shadow-color)',
                 backdropFilter:'blur(16px)',
-                display:'flex', alignItems:'center',
-                justifyContent:'center', padding:'20px'
+                display:'flex', alignItems:'flex-start',
+                justifyContent:'center', padding:'20px', overflowY:'auto'
               }}
               onClick={e => e.target===e.currentTarget && setSelectedPlan(null)}
             >
@@ -1457,8 +1457,8 @@ export default function MealPlanPage() {
                 transition={{ type:'spring', stiffness:280, damping:24 }}
                 style={{
                   width:'100%', maxWidth:'780px',
-                  maxHeight:'90vh', overflowY:'auto',
-                  background:'rgba(10,10,18,0.99)',
+                  maxHeight:'calc(100dvh - 40px)', overflowY:'auto', margin:'auto',
+                  background:'var(--card-solid)',
                   border:`1px solid ${selectedPlan.color}35`,
                   borderRadius:'32px',
                   boxShadow:`0 60px 120px var(--shadow-color), 0 0 100px ${selectedPlan.glow}`,
@@ -1556,7 +1556,7 @@ export default function MealPlanPage() {
                         ].map(m => (
                           <div key={m.l}>
                             <div style={{ color:m.c, fontWeight:700, fontSize:'0.82rem' }}>{m.v}</div>
-                            <div style={{ color:'#4B5563', fontSize:'0.62rem' }}>{m.l}</div>
+                            <div style={{ color:'var(--text-muted)', fontSize:'0.62rem' }}>{m.l}</div>
                           </div>
                         ))}
                       </div>
