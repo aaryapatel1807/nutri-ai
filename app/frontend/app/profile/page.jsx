@@ -139,6 +139,22 @@ export default function ProfilePage() {
   const isMobile = useIsMobile()
   const { theme: modeTheme, setTheme: setModeTheme } = useTheme()
   const [activeTab,      setActiveTab]       = useState('profile')
+  // Neutral initial state: NO fake persona. Until the backend profile loads,
+  // every field is empty and renders as '–' — a null backend value must never
+  // display as invented numbers (the old defaults showed 175 cm / 74.8 kg /
+  // 2800 kcal for every new user).
+  const [profile, setProfile] = useState({
+    name:'', username:'',
+    email:'', phone:'',
+    dob:'', gender:'', location:'',
+    height:null, weight:null, targetWeight:null,
+    bodyFat:null, muscle:null, bmi:null,
+    goal:'', diet:'', activity:'',
+    workoutDays:[],
+    calorieGoal:null, proteinGoal:null,
+    carbGoal:null, fatGoal:null,
+    waterGoal:null, sleepGoal:null,
+  })
   // Avatar/frame are device-local appearance picks (no backend field): they
   // persist in localStorage like the theme, and the UI says so — they used
   // to reset silently on every refresh.
@@ -245,22 +261,6 @@ export default function ProfilePage() {
   const [notifs,         setNotifs]          = useState({ meal:true, workout:true, water:true, streak:true, badge:true, report:false, ai:true, challenge:false })
   const [privacyS,       setPrivacyS]        = useState({ public:true, streak:true, weight:false, board:true, ailearn:true })
   const [hovAvatar,      setHovAvatar]       = useState(null)
-  // Neutral initial state: NO fake persona. Until the backend profile loads,
-  // every field is empty and renders as '–' — a null backend value must never
-  // display as invented numbers (the old defaults showed 175 cm / 74.8 kg /
-  // 2800 kcal for every new user).
-  const [profile, setProfile] = useState({
-    name:'', username:'',
-    email:'', phone:'',
-    dob:'', gender:'', location:'',
-    height:null, weight:null, targetWeight:null,
-    bodyFat:null, muscle:null, bmi:null,
-    goal:'', diet:'', activity:'',
-    workoutDays:[],
-    calorieGoal:null, proteinGoal:null,
-    carbGoal:null, fatGoal:null,
-    waterGoal:null, sleepGoal:null,
-  })
   const [xpStats, setXpStats] = useState(null)   // real XP/level from /api/badges/xp
   const [realStats, setRealStats] = useState(null) // real counts from /api/stats
   const [weightHistory, setWeightHistory] = useState(null) // null = loading, [] = no logs

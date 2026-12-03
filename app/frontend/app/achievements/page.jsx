@@ -27,6 +27,9 @@ const RARITY_CONFIG = {
   Mythic:    { color:'#FF6B5E', bg:'rgba(255,107,94,0.15)', border:'rgba(255,107,94,0.5)',  glow:'rgba(255,107,94,0.6)',  stars:5 },
 }
 
+// Unknown or missing rarity from the API must never crash a card: fall back to Common.
+const rarityOf = (r) => RARITY_CONFIG[r] || RARITY_CONFIG.Common
+
 const CATEGORIES = ['All','Nutrition','Fitness','Streak','Body','Special']
 const FILTERS    = ['All','Unlocked','Locked']
 
@@ -78,7 +81,7 @@ function Confetti({ active }) {
 // Single Badge Card with 3D tilt
 function BadgeCard({ badge, onClick, index }) {
   const tilt = useTilt()
-  const rarity = RARITY_CONFIG[badge.rarity]
+  const rarity = rarityOf(badge.rarity)
   const [hovered, setHovered] = useState(false)
 
   return (
@@ -328,6 +331,16 @@ export default function Achievements() {
     totalXP: currentBadges.filter(b => b.unlocked).reduce((sum, b) => sum + b.xp, 0),
     rare: currentBadges.filter(b => b.unlocked && ['Rare','Epic','Legendary','Mythic'].includes(b.rarity)).length
   }
+
+  // Active challenges, derived from real user data — no invented progress.
+  // (Previously this section referenced a CHALLENGES constant that was never
+  // defined, which threw a ReferenceError and crashed the whole page.)
+  const CHALLENGES = [
+    { id:'streak-7', emoji:'🔥', name:'7-Day Streak', desc:'Log a meal 7 days in a row', progress: Math.min(streak, 7), total: 7, xp: 150, color:'#FF6B5E', type:'Weekly', deadline:'Resets weekly' },
+    { id:'badges-5', emoji:'🏆', name:'Unlock 5 Badges', desc:'Earn any 5 achievements', progress: Math.min(stats.unlocked, 5), total: 5, xp: 200, color:'#FFB020', type:'Ongoing', deadline:'No deadline' },
+    { id:'xp-500', emoji:'⚡', name:'Reach 500 XP', desc:'Earn XP by logging and training', progress: Math.min(userXP, 500), total: 500, xp: 100, color:'#7B61FF', type:'Ongoing', deadline:'No deadline' },
+    { id:'rare-1', emoji:'💎', name:'Unlock a Rare+ Badge', desc:'Earn a Rare, Epic, Legendary or Mythic badge', progress: Math.min(stats.rare, 1), total: 1, xp: 250, color:'#22D3EE', type:'Ongoing', deadline:'No deadline' },
+  ]
 
   const card = {
     background: 'var(--glass-bg)',
@@ -678,10 +691,10 @@ export default function Achievements() {
                   width:'100%',
                   padding:'32px',
                   background: selectedBadge.unlocked 
-                    ? RARITY_CONFIG[selectedBadge.rarity].bg 
+                    ? rarityOf(selectedBadge.rarity).bg 
                     : 'rgba(10,10,18,0.95)',
                   border: selectedBadge.unlocked 
-                    ? `1px solid ${RARITY_CONFIG[selectedBadge.rarity].border}` 
+                    ? `1px solid ${rarityOf(selectedBadge.rarity).border}` 
                     : '1px solid var(--border)'
                 }}
               >
@@ -695,7 +708,7 @@ export default function Achievements() {
                     style={{
                       fontSize:'4rem',
                       filter: selectedBadge.unlocked 
-                        ? `drop-shadow(0 0 20px ${RARITY_CONFIG[selectedBadge.rarity].color})` 
+                        ? `drop-shadow(0 0 20px ${rarityOf(selectedBadge.rarity).color})` 
                         : 'grayscale(1) opacity(0.3)',
                       marginBottom:'16px'
                     }}
@@ -706,7 +719,7 @@ export default function Achievements() {
                     fontSize:'1.6rem', fontWeight:800, marginBottom:'8px'
                   }}>{selectedBadge.name}</div>
                   <div style={{
-                    color: selectedBadge.unlocked ? RARITY_CONFIG[selectedBadge.rarity].color : 'var(--text-muted)',
+                    color: selectedBadge.unlocked ? rarityOf(selectedBadge.rarity).color : 'var(--text-muted)',
                     fontSize:'0.9rem', fontWeight:700, marginBottom:'4px'
                   }}>{selectedBadge.rarity} • {selectedBadge.category}</div>
                   <div style={{
@@ -717,17 +730,17 @@ export default function Achievements() {
 
                 {selectedBadge.unlocked ? (
                   <div style={{
-                    background:`${RARITY_CONFIG[selectedBadge.rarity].color}15`,
-                    border:`1px solid ${RARITY_CONFIG[selectedBadge.rarity].color}30`,
+                    background:`${rarityOf(selectedBadge.rarity).color}15`,
+                    border:`1px solid ${rarityOf(selectedBadge.rarity).color}30`,
                     borderRadius:'12px', padding:'16px',
                     textAlign:'center', marginBottom:'20px'
                   }}>
                     <div style={{
-                      color:RARITY_CONFIG[selectedBadge.rarity].color,
+                      color:rarityOf(selectedBadge.rarity).color,
                       fontSize:'0.9rem', fontWeight:700, marginBottom:'4px'
                     }}>✓ Unlocked on {selectedBadge.unlockDate}</div>
                     <div style={{
-                      color:RARITY_CONFIG[selectedBadge.rarity].color,
+                      color:rarityOf(selectedBadge.rarity).color,
                       fontSize:'1.2rem', fontWeight:800
                     }}>+{selectedBadge.xp} XP Earned</div>
                   </div>
@@ -736,7 +749,7 @@ export default function Achievements() {
                     <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'8px' }}>
                       <span style={{ color:'var(--text-muted)', fontSize:'0.9rem' }}>Progress</span>
                       <span style={{ 
-                        color:RARITY_CONFIG[selectedBadge.rarity].color, 
+                        color:rarityOf(selectedBadge.rarity).color, 
                         fontSize:'0.9rem', fontWeight:700 
                       }}>{selectedBadge.progress}%</span>
                     </div>
@@ -749,8 +762,8 @@ export default function Achievements() {
                         animate={{ width:`${selectedBadge.progress}%` }}
                         transition={{ duration:1 }}
                         style={{
-                          height:'100%', background:RARITY_CONFIG[selectedBadge.rarity].color,
-                          borderRadius:'99px', boxShadow:`0 0 12px ${RARITY_CONFIG[selectedBadge.rarity].color}40`
+                          height:'100%', background:rarityOf(selectedBadge.rarity).color,
+                          borderRadius:'99px', boxShadow:`0 0 12px ${rarityOf(selectedBadge.rarity).color}40`
                         }}
                       />
                     </div>
@@ -764,7 +777,7 @@ export default function Achievements() {
                   style={{
                     width:'100%', padding:'12px',
                     background:selectedBadge.unlocked 
-                      ? RARITY_CONFIG[selectedBadge.rarity].color 
+                      ? rarityOf(selectedBadge.rarity).color 
                       : 'var(--border)',
                     border:'none', borderRadius:'10px',
                     color:selectedBadge.unlocked ? '#000' : 'var(--text-muted)',
