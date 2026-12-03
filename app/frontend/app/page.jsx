@@ -415,8 +415,9 @@ function AuthChapter() {
   }
 
   const persist = (data, { isSignup = false } = {}) => {
-    // Register may return a tokenless generic message (email-enumeration
-    // guard) — show it instead of signing in.
+    // Safety net: a tokenless success (e.g. a stale backend) shows its
+    // message instead of signing in. Re-registering an existing email now
+    // returns 409 "account exists, sign in" via the error path instead.
     if (!data.token) {
       fail(data.message || 'Please sign in with your new account.')
       return

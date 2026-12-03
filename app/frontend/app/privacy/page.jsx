@@ -14,7 +14,7 @@ export default function PrivacyPage() {
       <H>Demo accounts</H>
       <P>Trying the demo creates a fresh, private guest account. Nothing you log in a demo is shared with other guests. Demo accounts and everything in them are deleted automatically after 7 days. You can also wipe a demo back to its sample data anytime from Profile → Danger Zone → Reset demo.</P>
       <H>Your controls</H>
-      <P>You can export your profile, meals, workouts, water and sleep as JSON from Profile → Danger Zone → Export Data. Account deletion is not self-serve yet — until it ships, the honest position is that your account and its data stay stored. Do not log anything sensitive you would want deleted.</P>
+      <P>You can export your profile, meals, workouts, water and sleep as JSON from Profile → Danger Zone → Export Data. You can wipe everything you have logged from Profile → Danger Zone → Reset All Data, and permanently delete your account — including all your meals, workouts, posts and logs — from Profile → Danger Zone → Delete Account. Deleting your account cannot be undone.</P>
       <H>Security</H>
       <P>Passwords are hashed, sign-in sessions use short-lived tokens with rotating refresh tokens, and password-reset links are single-use and expire after one hour. No system is perfect — if you notice anything wrong with your account, change your password immediately from the sign-in page&apos;s reset flow.</P>
     </LegalPage>

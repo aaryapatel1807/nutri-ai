@@ -99,13 +99,12 @@ export default function AppSidebar({ mobileOpen = false, onNavigate = () => {}, 
     { icon: icon(UserIcon), label: 'Profile', href: '/profile', isSeparator: true },
   ].map(item => ({ ...item, isActive: pathname === item.href }))
 
-  const handleLogout = () => {
-    // auth.logout() revokes the refresh token server-side and clears ALL
-    // auth storage (access + refresh tokens, cached user, chat caches).
-    // The old code only removed two keys and pushed to '/login', which
-    // does not exist — the session survived and the user landed on a 404.
-    // The sign-in page is '/' (the app has no /login route).
-    auth.logout()
+  const handleLogout = async () => {
+    // auth.logout() awaits the server-side refresh-token revoke before
+    // clearing local storage (Turn 11) — only then navigate away, so the
+    // revoke request is never cancelled by the navigation. The sign-in
+    // page is '/' (the app has no /login route; /login redirects there).
+    await auth.logout()
     onNavigate()
     router.push('/')
     router.refresh()

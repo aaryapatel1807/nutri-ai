@@ -107,16 +107,24 @@ export const auth = {
   resetPassword: (token, newPassword) => api.post('/api/auth/reset-password', { token, newPassword }),
   getMe: () => api.get('/api/auth/me'),
   updateProfile: (data) => api.put('/api/auth/profile', data),
-  logout: () => {
-    // Revoke the refresh token server-side (fire-and-forget — local cleanup
-    // must happen even if the network call fails).
+  deleteAccount: () => api.delete('/api/auth/account', { data: { confirmation: 'DELETE' } }),
+  resetAllData: () => api.delete('/api/auth/account/data'),
+  logout: async () => {
+    // Turn 11: await the server-side revoke BEFORE clearing local state.
+    // The old fire-and-forget version cleared storage and navigated away
+    // immediately, so the revoke request was routinely cancelled by the
+    // navigation and the refresh token stayed valid server-side. Local
+    // cleanup still runs in `finally` — a failed network call must never
+    // leave the user apparently signed in.
     try {
       const rt = localStorage.getItem(REFRESH_KEY)
       if (rt) {
-        api.post('/api/auth/logout', { refreshToken: rt }).catch(() => {})
+        await api.post('/api/auth/logout', { refreshToken: rt })
       }
-    } catch { /* private mode */ }
-    clearAuthStorage()
+    } catch { /* revoke is best-effort; local logout must still happen */ }
+    finally {
+      clearAuthStorage()
+    }
   },
   getCurrentUser: () => {
     try {

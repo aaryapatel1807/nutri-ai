@@ -3,6 +3,7 @@ const router = express.Router()
 const { authMiddleware } = require('../middleware/auth.middleware')
 const { prisma } = require('../prisma.config')
 const { awardBadge, checkLegend } = require('../utils/badges')
+const { validateWaterAmountMl, WATER_DAILY_MAX_ML } = require('../utils/limits')
 
 // GET /api/water - get water logs for today (or by date query param)
 router.get('/', authMiddleware, async (req, res) => {
@@ -59,12 +60,23 @@ router.get('/history', authMiddleware, async (req, res) => {
 router.post('/', authMiddleware, async (req, res) => {
   try {
     const { amountMl } = req.body
-    const ml = Number(amountMl)
-    if (!Number.isFinite(ml) || ml <= 0)
-      return res.status(400).json({ error: 'amountMl must be a positive number' })
+    // Turn 11: was "any positive number" — a 999999 ml entry inflated
+    // the daily total and the Hydration Hero badge check. Per-entry cap
+    // plus a daily cap; the frontend logs fixed 250 ml glasses.
+    const { value: ml, error } = validateWaterAmountMl(amountMl)
+    if (error) return res.status(400).json({ error })
+
+    const dayStart = new Date()
+    dayStart.setHours(0, 0, 0, 0)
+    const today = await prisma.waterLog.aggregate({
+      where: { userId: req.userId, date: { gte: dayStart } },
+      _sum: { amountMl: true },
+    })
+    if ((today._sum.amountMl || 0) + ml > WATER_DAILY_MAX_ML)
+      return res.status(400).json({ error: `Daily water total cannot exceed ${WATER_DAILY_MAX_ML} ml` })
 
     const log = await prisma.waterLog.create({
-      data: { userId: req.userId, amountMl: Math.round(ml) }
+      data: { userId: req.userId, amountMl: ml }
     })
 
     // Hydration Hero: 2000ml+ on each of the last 14 UTC calendar days.

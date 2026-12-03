@@ -6,7 +6,8 @@ const jwt = require('jsonwebtoken')
 const { authMiddleware, rateLimitMiddleware } = require('../middleware/auth.middleware')
 const { prisma } = require('../prisma.config')
 const { hashToken } = require('../utils/tokenCrypto')
-const { sendPasswordResetEmail } = require('../utils/mailer')
+const { sendPasswordResetEmail, isEmailConfigured } = require('../utils/mailer')
+const { validateWeight, WATER_GOAL_MIN_L, WATER_GOAL_MAX_L } = require('../utils/limits')
 
 // Stricter limits on the credential endpoints (brute-force protection)
 const authLimiter = rateLimitMiddleware(20, 15 * 60 * 1000)
@@ -65,16 +66,18 @@ router.post('/register', authLimiter, async (req, res) => {
     if (password.length < MIN_PASSWORD_LEN)
       return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LEN} characters` })
 
-    // Do NOT reveal whether the email is taken (user-enumeration guard).
-    // An existing address gets the same 201 + generic message, but no
-    // account is created and no token is issued.
-    // Case-insensitive: older accounts may have been stored un-normalized.
+    // Turn 11: an existing address gets a clear 409 telling the user to
+    // sign in instead of a bare tokenless 201 that looked like a broken
+    // signup (no account created, no token issued either way). The message
+    // names the remedy, not the account — registration is the one flow
+    // where "account exists, sign in" is the actionable answer.
     const existing = await prisma.user.findFirst({
       where: { email: { equals: normEmail, mode: 'insensitive' } },
     })
     if (existing)
-      return res.status(201).json({
-        message: 'If this email is new, an account was created. Please sign in.',
+      return res.status(409).json({
+        error: 'An account with this email already exists. Please sign in.',
+        code: 'ACCOUNT_EXISTS',
       })
 
     // Hash password and store in `password` field (matches schema)
@@ -358,6 +361,13 @@ router.post('/forgot-password', resetRequestLimiter, async (req, res) => {
     const user = await prisma.user.findUnique({ where: { email: String(email) } })
     if (!user) return res.json(generic)
 
+    // Fail closed when no mail provider is configured: no token is created
+    // and no link is logged anywhere — the user gets a clear error instead
+    // of a reset link that can never arrive. (Unknown addresses still get
+    // the generic response above.)
+    if (!isEmailConfigured())
+      return res.status(503).json({ error: 'Password reset email is not configured yet — please try again later or contact support.' })
+
     await prisma.passwordResetToken.updateMany({
       where: { userId: user.id, usedAt: null },
       data: { usedAt: new Date() }, // invalidate older pending tokens
@@ -372,9 +382,13 @@ router.post('/forgot-password', resetRequestLimiter, async (req, res) => {
       },
     })
 
-    // Never fail the request on mailer errors — the generic response stands.
+    // A send failure is surfaced (the token stays valid for retry) — but
+    // never with the token/link in the log or the response.
     try { await sendPasswordResetEmail(user.email, raw) }
-    catch (e) { console.error('Reset email failed:', e.message) }
+    catch (e) {
+      console.error('Reset email failed:', e.code || e.message)
+      return res.status(502).json({ error: 'Could not send the reset email — please try again later.' })
+    }
 
     return res.json(generic)
   } catch (err) {
@@ -422,6 +436,56 @@ router.post('/reset-password', resetRequestLimiter, async (req, res) => {
   }
 })
 
+// DELETE ACCOUNT — permanently removes the account and everything it
+// owns. Every user-owned relation in the Prisma schema is onDelete:
+// Cascade (meals, workouts + exercises, badges, posts, water, weight,
+// sleep, recipes, chat messages, connected accounts, refresh + reset
+// tokens, OAuth states, AI usage), so deleting the user row deletes it
+// all in one transaction. Body must be { confirmation: 'DELETE' } —
+// a guard against an accidental/automated call.
+router.delete('/account', authMiddleware, async (req, res) => {
+  try {
+    if (req.body?.confirmation !== 'DELETE')
+      return res.status(400).json({ error: "To delete your account, send { confirmation: 'DELETE' }" })
+    const user = await prisma.user.findUnique({ where: { id: req.userId } })
+    if (!user) return res.status(404).json({ error: 'User not found' })
+    await prisma.user.delete({ where: { id: req.userId } })
+    res.json({ message: 'Account and all your data have been permanently deleted.' })
+  } catch (err) {
+    console.error('Delete account error:', err.message)
+    res.status(500).json({ error: 'Account deletion failed' })
+  }
+})
+
+// RESET ALL DATA — wipes everything the user logged (same row set as the
+// demo wipe) but KEEPS the account and profile, so the user can start
+// over without re-registering.
+router.delete('/account/data', authMiddleware, async (req, res) => {
+  try {
+    const userId = req.userId
+    const deleted = await prisma.$transaction([
+      prisma.meal.deleteMany({ where: { userId } }),
+      prisma.workout.deleteMany({ where: { userId } }),
+      prisma.waterLog.deleteMany({ where: { userId } }),
+      prisma.weightLog.deleteMany({ where: { userId } }),
+      prisma.sleepLog.deleteMany({ where: { userId } }),
+      prisma.post.deleteMany({ where: { userId } }),
+      prisma.recipe.deleteMany({ where: { userId } }),
+      prisma.chatMessage.deleteMany({ where: { userId } }),
+      prisma.userBadge.deleteMany({ where: { userId } }),
+      prisma.connectedAccount.deleteMany({ where: { userId } }),
+      prisma.aiUsage.deleteMany({ where: { userId } }),
+    ])
+    const keys = ['meals', 'workouts', 'waterLogs', 'weightLogs', 'sleepLogs', 'posts', 'recipes', 'chatMessages', 'badges', 'connectedAccounts', 'aiUsage']
+    const counts = {}
+    deleted.forEach((r, i) => { counts[keys[i]] = r.count })
+    res.json({ ok: true, message: 'All your logged data has been deleted.', deleted: counts })
+  } catch (err) {
+    console.error('Reset data error:', err.message)
+    res.status(500).json({ error: 'Resetting your data failed' })
+  }
+})
+
 // GET ME
 router.get('/me', authMiddleware, async (req, res) => {
   try {
@@ -459,6 +523,15 @@ router.put('/profile', authMiddleware, async (req, res) => {
         const n = Number(req.body[f])
         if (!Number.isFinite(n) || n < 0)
           return res.status(400).json({ error: `Invalid value for ${f}` })
+        // Sane bounds (Turn 11): a 999999 kg weight used to pass here and
+        // poison TDEE/readiness/forecast downstream. Frontend mirrors
+        // 30–300 kg; the backend is what enforces it.
+        if ((f === 'weight' || f === 'targetWeight')) {
+          const { error } = validateWeight(n)
+          if (error) return res.status(400).json({ error })
+        }
+        if (f === 'waterGoal' && (n < WATER_GOAL_MIN_L || n > WATER_GOAL_MAX_L))
+          return res.status(400).json({ error: `waterGoal must be between ${WATER_GOAL_MIN_L} and ${WATER_GOAL_MAX_L} L` })
         updates[f] = n
       }
     }

@@ -428,6 +428,59 @@ export default function ProfilePage() {
   const [resetDemoMsg, setResetDemoMsg] = useState('')
   const [resetDemoArmed, setResetDemoArmed] = useState(false)
   const [resettingDemo, setResettingDemo] = useState(false)
+  const [resetDataMsg, setResetDataMsg] = useState('')
+  const [resetDataArmed, setResetDataArmed] = useState(false)
+  const [resettingData, setResettingData] = useState(false)
+  const [deleteMsg, setDeleteMsg] = useState('')
+  const [deleteArmed, setDeleteArmed] = useState(false)
+  const [deletingAccount, setDeletingAccount] = useState(false)
+
+  // Turn 11 — Reset All Data: two-tap confirm, then DELETE
+  // /api/auth/account/data (wipes meals, workouts, water, weight, sleep,
+  // posts, recipes, chats and badges; the account itself stays).
+  const handleResetAllData = async () => {
+    if (!resetDataArmed) {
+      setResetDataArmed(true)
+      setResetDataMsg('Tap again to confirm — this permanently wipes everything you have logged.')
+      setTimeout(() => setResetDataArmed(false), 5000)
+      return
+    }
+    setResettingData(true)
+    setResetDataMsg('')
+    try {
+      await auth.resetAllData()
+      setResetDataMsg('All your logged data has been deleted — reloading…')
+      setTimeout(() => window.location.reload(), 1200)
+    } catch (e) {
+      setResetDataMsg(e?.response?.data?.error || 'Reset failed — please try again.')
+      setResetDataArmed(false)
+    } finally {
+      setResettingData(false)
+    }
+  }
+
+  // Turn 11 — Delete Account: two-tap confirm, then DELETE
+  // /api/auth/account (removes the account and every row it owns). On
+  // success local auth state is cleared and the user lands on sign-in.
+  const handleDeleteAccount = async () => {
+    if (!deleteArmed) {
+      setDeleteArmed(true)
+      setDeleteMsg('This permanently deletes your account and ALL your data. Tap again to confirm.')
+      setTimeout(() => setDeleteArmed(false), 5000)
+      return
+    }
+    setDeletingAccount(true)
+    setDeleteMsg('')
+    try {
+      await auth.deleteAccount()
+      await auth.logout()
+      window.location.href = '/'
+    } catch (e) {
+      setDeleteMsg(e?.response?.data?.error || 'Delete failed — please try again.')
+      setDeleteArmed(false)
+      setDeletingAccount(false)
+    }
+  }
 
   // Real data export: fetch the user's own records from existing endpoints
   // and download them as one JSON file. Nothing leaves the device except the
@@ -460,6 +513,20 @@ export default function ProfilePage() {
 
   const handleSave = async () => {
     setSaving(true); setSaveError('')
+    // Client-side mirror of the backend bounds (Turn 11): weight and
+    // target weight must be 30–300 kg, water goal 0.1–10 L. The backend
+    // enforces the same limits; this just fails fast with a clear message.
+    const badWeight = (v) => v != null && v !== '' && (Number(v) < 30 || Number(v) > 300 || !Number.isFinite(Number(v)))
+    if (badWeight(profile.weight) || badWeight(profile.targetWeight)) {
+      setSaveError('Weight and target weight must be between 30 and 300 kg.')
+      setSaving(false)
+      return
+    }
+    if (profile.waterGoal != null && profile.waterGoal !== '' && (Number(profile.waterGoal) < 0.1 || Number(profile.waterGoal) > 10)) {
+      setSaveError('Water goal must be between 0.1 and 10 L per day.')
+      setSaving(false)
+      return
+    }
     try {
       // Omit null/undefined fields: the backend rejects null strings (400)
       // and would store null numbers as 0. Only send what the user set.
@@ -879,10 +946,10 @@ export default function ProfilePage() {
                       ))}
                     </div>
 
-                    {/* Danger zone — Export is real (downloads your own data
-                        as JSON from existing endpoints). Reset/Delete have no
-                        backend endpoint, so they are shown as unavailable
-                        instead of dead buttons that pretend to work. */}
+                    {/* Danger zone — Export, Reset All Data and Delete
+                        Account are all real (Turn 11): they call
+                        DELETE /api/auth/account/data and /api/auth/account.
+                        Both use the same two-tap confirm as Reset demo. */}
                     <div style={{ ...card, padding:'24px', border:'1px solid rgba(239,68,68,0.15)' }}>
                       <h3 style={{ fontFamily:"'Clash Display',sans-serif", color:'#EF4444', fontSize:'0.95rem', fontWeight:700, margin:'0 0 14px', display:'flex', alignItems:'center', gap:'6px' }}>
                         ⚠️ Danger Zone
@@ -935,21 +1002,52 @@ export default function ProfilePage() {
                           >{resettingDemo ? 'Resetting…' : resetDemoArmed ? 'Tap to confirm' : 'Reset demo'}</motion.button>
                         </div>
                       )}
-                      {[
-                        { label:'Reset All Data',   desc:'Wipe your logged meals & workouts' },
-                        { label:'Delete Account',   desc:'Permanently remove your account' },
-                      ].map(a => (
-                        <div key={a.label} style={{
-                          display:'flex', justifyContent:'space-between', alignItems:'center',
-                          padding:'10px 0', borderBottom:'1px solid var(--border)', opacity: 0.6,
-                        }}>
-                          <div>
-                            <div style={{ color:'var(--text-faint)', fontSize:'0.82rem', fontWeight:600 }}>{a.label}</div>
-                            <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>{a.desc}</div>
-                          </div>
-                          <span style={{ fontSize:'0.7rem', fontWeight:700, color:'#FFB020', border:'1px solid rgba(255,176,32,0.4)', borderRadius:'99px', padding:'3px 10px', whiteSpace:'nowrap' }}>Not available yet</span>
+                      <div style={{
+                        display:'flex', justifyContent:'space-between', alignItems:'center',
+                        padding:'10px 0', borderBottom:'1px solid var(--border)',
+                      }}>
+                        <div>
+                          <div style={{ color:'var(--text-faint)', fontSize:'0.82rem', fontWeight:600 }}>Reset All Data</div>
+                          <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>Permanently wipe your logged meals, workouts, water, sleep, weight & posts — your account stays</div>
+                          {resetDataMsg && <div style={{ color: resetDataMsg.startsWith('All your logged data') ? '#9DCE2C' : '#FFB020', fontSize:'0.72rem', marginTop:'4px' }}>{resetDataMsg}</div>}
                         </div>
-                      ))}
+                        <motion.button
+                          whileHover={{ scale:1.05 }}
+                          whileTap={{ scale:0.95 }}
+                          disabled={resettingData}
+                          onClick={handleResetAllData}
+                          style={{
+                            background: resetDataArmed ? '#EF4444' : 'transparent',
+                            border:'1px solid rgba(239,68,68,0.4)',
+                            borderRadius:'8px', padding:'5px 14px',
+                            color: resetDataArmed ? '#fff' : '#EF4444', cursor: resettingData ? 'wait' : 'pointer', fontSize:'0.75rem', fontWeight:600,
+                            opacity: resettingData ? 0.6 : 1, whiteSpace:'nowrap',
+                          }}
+                        >{resettingData ? 'Resetting…' : resetDataArmed ? 'Tap to confirm' : 'Reset all data'}</motion.button>
+                      </div>
+                      <div style={{
+                        display:'flex', justifyContent:'space-between', alignItems:'center',
+                        padding:'10px 0',
+                      }}>
+                        <div>
+                          <div style={{ color:'var(--text-faint)', fontSize:'0.82rem', fontWeight:600 }}>Delete Account</div>
+                          <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>Permanently remove your account and everything in it — this cannot be undone</div>
+                          {deleteMsg && <div style={{ color:'#FFB020', fontSize:'0.72rem', marginTop:'4px' }}>{deleteMsg}</div>}
+                        </div>
+                        <motion.button
+                          whileHover={{ scale:1.05 }}
+                          whileTap={{ scale:0.95 }}
+                          disabled={deletingAccount}
+                          onClick={handleDeleteAccount}
+                          style={{
+                            background: deleteArmed ? '#EF4444' : 'transparent',
+                            border:'1px solid rgba(239,68,68,0.4)',
+                            borderRadius:'8px', padding:'5px 14px',
+                            color: deleteArmed ? '#fff' : '#EF4444', cursor: deletingAccount ? 'wait' : 'pointer', fontSize:'0.75rem', fontWeight:600,
+                            opacity: deletingAccount ? 0.6 : 1, whiteSpace:'nowrap',
+                          }}
+                        >{deletingAccount ? 'Deleting…' : deleteArmed ? 'Tap to confirm' : 'Delete account'}</motion.button>
+                      </div>
                     </div>
                   </div>
                 </div>

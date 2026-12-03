@@ -1,39 +1,103 @@
 // ---------------------------------------------------------------------------
-// Pluggable outgoing-mail helper (currently used for password-reset emails).
+// Outgoing mail (password-reset emails). Turn 11: real provider, fail-closed.
 //
-// No email provider is configured yet, so this is a stub with two modes:
+// Provider selection, in order — first configured wins:
 //
-//   1. Development (default): logs the reset link to the server console.
-//      Safe for local testing; the token never leaves the server logs.
-//   2. Webhook: if MAILER_WEBHOOK_URL is set, POSTs { to, subject, text, html }
-//      to that URL — point it at a small relay (e.g. a Cloudflare Worker that
-//      calls the Resend free-tier API) when you want real emails.
+//   1. Resend (free tier, no card):  RESEND_API_KEY
+//        POST https://api.resend.com/emails
+//   2. Brevo (free tier, no card):   BREVO_API_KEY
+//        POST https://api.brevo.com/v3/smtp/email
+//   3. Legacy webhook relay:         MAILER_WEBHOOK_URL
+//        POST { to, subject, text, html } — kept for the old Cloudflare
+//        Worker relay; prefer Resend/Brevo for new setups.
 //
-// To send real email in production, wire a provider here (Resend/Brevo both
-// have free tiers that need no card) and set the env vars it needs. The
-// callers (routes/auth.js) only use `sendPasswordResetEmail()` /
-// `sendEmail()`, so swapping the transport is a one-file change.
+//   4. Nothing configured: every send REJECTS with an EMAIL_NOT_CONFIGURED
+//      error. The caller turns that into a clear "email not configured"
+//      response. There is NO dev stub any more: the old stub console.logged
+//      the full reset link (raw token) into server logs, which is exactly
+//      how reset tokens leak.
+//
+// Sender: EMAIL_FROM, e.g. "NutriAI <hello@nutriai.app>" (Resend needs a
+// verified sender domain; Brevo needs a validated sender). No key is ever
+// hardcoded here — set them in the environment (see .env.example).
+//
+// SECURITY: reset links/tokens are NEVER written to any log, error message
+// or response. Errors name the provider and the HTTP status only.
 // ---------------------------------------------------------------------------
 
-async function sendEmail({ to, subject, text, html }) {
-  const webhook = process.env.MAILER_WEBHOOK_URL
+const RESEND_URL = 'https://api.resend.com/emails'
+const BREVO_URL = 'https://api.brevo.com/v3/smtp/email'
+const DEFAULT_FROM = 'NutriAI <noreply@nutriai.app>'
 
-  if (webhook) {
-    const r = await fetch(webhook, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to, subject, text, html: html || text }),
-    })
-    if (!r.ok) throw new Error(`Mailer webhook failed (${r.status})`)
+function getMailerProvider() {
+  if (process.env.RESEND_API_KEY) return 'resend'
+  if (process.env.BREVO_API_KEY) return 'brevo'
+  if (process.env.MAILER_WEBHOOK_URL) return 'webhook'
+  return null
+}
+
+function isEmailConfigured() {
+  return getMailerProvider() !== null
+}
+
+function notConfiguredError() {
+  const err = new Error('Email is not configured — set RESEND_API_KEY or BREVO_API_KEY to send email')
+  err.code = 'EMAIL_NOT_CONFIGURED'
+  return err
+}
+
+function sender() {
+  return process.env.EMAIL_FROM || DEFAULT_FROM
+}
+
+// "NutriAI <hello@nutriai.app>" -> { name: 'NutriAI', email: 'hello@nutriai.app' }
+function splitSender(from) {
+  const m = /^\s*(.*?)\s*<\s*([^<>@\s]+@[^<>@\s]+)\s*>\s*$/.exec(from || '')
+  if (m) return { name: m[1].trim() || 'NutriAI', email: m[2] }
+  return { name: 'NutriAI', email: String(from || '').trim() || 'noreply@nutriai.app' }
+}
+
+async function _postJson(url, headers, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) {
+    // Never include the response body: providers echo the payload back in
+    // error responses, and the payload contains the reset link.
+    throw new Error(`Email provider request failed (${r.status})`)
+  }
+}
+
+async function sendEmail({ to, subject, text, html }) {
+  if (!to || !subject || !text) throw new Error('sendEmail requires to, subject and text')
+  const provider = getMailerProvider()
+  if (!provider) throw notConfiguredError()
+
+  if (provider === 'resend') {
+    await _postJson(RESEND_URL,
+      { Authorization: `Bearer ${process.env.RESEND_API_KEY}` },
+      { from: sender(), to: [to], subject, text, html: html || text })
     return
   }
 
-  // Development fallback — visible in Vercel function logs too.
-  console.log('─── [mailer stub] outgoing email ───')
-  console.log(`To:      ${to}`)
-  console.log(`Subject: ${subject}`)
-  console.log(`Body:\n${text}`)
-  console.log('─── (configure MAILER_WEBHOOK_URL or a real provider to send) ───')
+  if (provider === 'brevo') {
+    const from = splitSender(sender())
+    await _postJson(BREVO_URL,
+      { 'api-key': process.env.BREVO_API_KEY },
+      {
+        sender: from,
+        to: [{ email: to }],
+        subject,
+        textContent: text,
+        htmlContent: html || text.replace(/\n/g, '<br>'),
+      })
+    return
+  }
+
+  // Legacy webhook relay.
+  await _postJson(process.env.MAILER_WEBHOOK_URL, {}, { to, subject, text, html: html || text })
 }
 
 function frontendUrl() {
@@ -52,4 +116,4 @@ async function sendPasswordResetEmail(email, rawToken) {
   })
 }
 
-module.exports = { sendEmail, sendPasswordResetEmail }
+module.exports = { sendEmail, sendPasswordResetEmail, getMailerProvider, isEmailConfigured }

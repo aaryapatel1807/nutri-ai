@@ -2,6 +2,7 @@ const express = require('express')
 const router = express.Router()
 const { authMiddleware } = require('../middleware/auth.middleware')
 const { prisma } = require('../prisma.config')
+const { validateWeight } = require('../utils/limits')
 
 // GET /api/weight - get all weight logs for the user
 router.get('/', authMiddleware, async (req, res) => {
@@ -53,9 +54,11 @@ router.get('/history', authMiddleware, async (req, res) => {
 router.post('/', authMiddleware, async (req, res) => {
   try {
     const { weight } = req.body
-    const kg = Number(weight)
-    if (!Number.isFinite(kg) || kg <= 0)
-      return res.status(400).json({ error: 'weight must be a positive number (kg)' })
+    // Turn 11: was "any positive number" — 999999 kg passed and poisoned
+    // TDEE/readiness/forecast. Frontend (LogWeight, onboarding) already
+    // enforces 30–300 kg; the backend now does too.
+    const { value: kg, error } = validateWeight(weight)
+    if (error) return res.status(400).json({ error })
 
     const log = await prisma.weightLog.create({
       data: { userId: req.userId, weight: kg }
@@ -64,7 +67,7 @@ router.post('/', authMiddleware, async (req, res) => {
     // Optionally update user's current weight field too
     await prisma.user.update({
       where: { id: req.userId },
-      data: { weight: parseFloat(weight) }
+      data: { weight: kg }
     })
 
     res.status(201).json(log)
