@@ -19,7 +19,7 @@ import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 
 const RECIPES_RAW = [
   {
-    id:1, name:'Paneer Butter Masala', emoji:'🧀', time:30, calories:420,
+    id:1, name:'Paneer Butter Masala', image:'/images/recipes/paneer-butter-masala.webp', emoji:'🧀', time:30, calories:420,
     protein:18, carbs:28, fat:28, difficulty:'Medium', cuisine:'Indian',
     tags:['Vegetarian','High Protein','Gluten Free'],
     color:'#FF6B5E', glow:'rgba(255,107,94,0.3)',
@@ -27,7 +27,7 @@ const RECIPES_RAW = [
     steps:['Sauté onions until golden','Add tomato puree and spices','Add paneer cubes','Finish with cream']
   },
   {
-    id:2, name:'Grilled Chicken Bowl', emoji:'🍗', time:25, calories:380,
+    id:2, name:'Grilled Chicken Bowl', image:'/images/recipes/grilled-chicken-bowl.webp', emoji:'🍗', time:25, calories:380,
     protein:42, carbs:22, fat:12, difficulty:'Easy', cuisine:'Western',
     tags:['High Protein','Low Carb','Keto'],
     color:'#FFB020', glow:'rgba(255,176,32,0.3)',
@@ -35,7 +35,7 @@ const RECIPES_RAW = [
     steps:['Marinate chicken 30 mins','Grill 6 mins each side','Steam broccoli','Assemble bowl']
   },
   {
-    id:3, name:'Quinoa Power Bowl', emoji:'🥗', time:20, calories:340,
+    id:3, name:'Quinoa Power Bowl', image:'/images/recipes/quinoa-power-bowl.webp', emoji:'🥗', time:20, calories:340,
     protein:14, carbs:48, fat:11, difficulty:'Easy', cuisine:'Healthy',
     tags:['Vegan','High Fiber','Antioxidants'],
     color:'#7B61FF', glow:'rgba(123,97,255,0.3)',
@@ -43,7 +43,7 @@ const RECIPES_RAW = [
     steps:['Cook quinoa 15 mins','Roast chickpeas','Prepare tahini dressing','Assemble and serve']
   },
   {
-    id:4, name:'Dal Tadka', emoji:'🍲', time:35, calories:290,
+    id:4, name:'Dal Tadka', image:'/images/recipes/dal-tadka.webp', emoji:'🍲', time:35, calories:290,
     protein:16, carbs:42, fat:8, difficulty:'Easy', cuisine:'Indian',
     tags:['Vegan','High Fiber','Budget'],
     color:'#FFD700', glow:'rgba(255,215,0,0.3)',
@@ -51,7 +51,7 @@ const RECIPES_RAW = [
     steps:['Pressure cook dal','Prepare tadka','Combine and simmer','Garnish with coriander']
   },
   {
-    id:5, name:'Salmon Teriyaki', emoji:'🐟', time:20, calories:310,
+    id:5, name:'Salmon Teriyaki', image:'/images/recipes/salmon-teriyaki.webp', emoji:'🐟', time:20, calories:310,
     protein:35, carbs:18, fat:10, difficulty:'Medium', cuisine:'Japanese',
     tags:['Omega-3','High Protein','Heart Healthy'],
     color:'#22D3EE', glow:'rgba(34,211,238,0.3)',
@@ -59,7 +59,7 @@ const RECIPES_RAW = [
     steps:['Marinate salmon','Pan sear 4 mins each side','Glaze with sauce','Serve with rice']
   },
   {
-    id:6, name:'Avocado Egg Toast', emoji:'🥑', time:10, calories:280,
+    id:6, name:'Avocado Egg Toast', image:'/images/recipes/avocado-egg-toast.webp', emoji:'🥑', time:10, calories:280,
     protein:12, carbs:24, fat:18, difficulty:'Easy', cuisine:'Western',
     tags:['Healthy Fats','Quick','Breakfast'],
     color:'#B5E5F2', glow:'rgba(253,186,116,0.3)',
@@ -714,9 +714,13 @@ export default function RecipeMaker() {
                         marginBottom:'0'
                       }}/>
 
-                      <div style={{ padding:'24px' }}>
-                        {/* Emoji with glow */}
-                        <div style={{ marginBottom:'16px' }}>
+                      {/* Photo header (generated food photography); the emoji
+                          only remains as a fallback for recipes without one. */}
+                      {recipe.image ? (
+                        <img src={recipe.image} alt={recipe.name}
+                          style={{ width:'100%', height:180, objectFit:'cover', display:'block' }} />
+                      ) : (
+                        <div style={{ padding:'24px 24px 0' }}>
                           <motion.div
                             animate={hoveredId===recipe.id ? { scale:1.2, rotate:[-5,5,-5] } : { scale:1, rotate:0 }}
                             transition={{ duration:0.4 }}
@@ -727,6 +731,9 @@ export default function RecipeMaker() {
                             }}
                           >{recipe.emoji}</motion.div>
                         </div>
+                      )}
+
+                      <div style={{ padding:'24px' }}>
 
                         <h3 style={{
                           fontFamily:"'Clash Display',sans-serif",
@@ -872,15 +879,22 @@ export default function RecipeMaker() {
                 <div style={{ padding:'32px' }}>
                   {/* Header */}
                   <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'24px' }}>
+                    {selected.image && (
+                      <img src={selected.image} alt={selected.name}
+                        style={{ width:'100%', height:220, objectFit:'cover', display:'block',
+                          borderRadius:'16px', marginBottom:'20px' }} />
+                    )}
                     <div style={{ display:'flex', alignItems:'center', gap:'16px' }}>
+                      {!selected.image && (
                       <motion.div
                         animate={{ rotate:[0,10,-10,0] }}
                         transition={{ duration:3, repeat:Infinity }}
                         style={{
                           fontSize:'4rem',
-                          filter:`drop-shadow(0 0 20px ${selected.color})` 
+                          filter:`drop-shadow(0 0 20px ${selected.color})`
                         }}
                       >{selected.emoji}</motion.div>
+                      )}
                       <div>
                         <h2 style={{
                           fontFamily:"'Clash Display',sans-serif",

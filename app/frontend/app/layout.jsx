@@ -6,8 +6,24 @@ import LayoutContent from './LayoutContent'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata = {
+  metadataBase: new URL('https://nutriai-frontend-three.vercel.app'),
   title: 'NutriAI — Your AI Health Coach',
-  description: 'Your intelligent nutrition and fitness companion powered by AI',
+  description: 'Log food, workouts, sleep and weight — and get targets that learn from your body. Free forever.',
+  icons: { icon: '/favicon.svg' },
+  openGraph: {
+    title: 'NutriAI — Your AI Health Coach',
+    description: 'Log food, workouts, sleep and weight — and get targets that learn from your body. Free forever.',
+    url: 'https://nutriai-frontend-three.vercel.app',
+    siteName: 'NutriAI',
+    images: [{ url: '/images/workout-hero.jpg', width: 1920, height: 1280, alt: 'Athlete training' }],
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'NutriAI — Your AI Health Coach',
+    description: 'Log food, workouts, sleep and weight — and get targets that learn from your body. Free forever.',
+    images: ['/images/workout-hero.jpg'],
+  },
 }
 
 export default function RootLayout({ children }) {

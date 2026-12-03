@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { auth } from '../lib/api'
 import { useTheme } from '../components/shared/ThemeContext'
+import Wordmark from '../components/shared/Wordmark'
 
 /* ═══════════════════════════════════════════════════════════════════
    NutriAI — cinematic 3D storytelling landing.
@@ -33,7 +34,7 @@ const LANDING_CSS = `
 .nl-kicker { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.14em; }
 .nl-hairline { border:1px solid ${HAIRLINE}; }
 .nl-hairline-t { border-top:1px solid ${HAIRLINE}; }
-.nl-cta { background:linear-gradient(135deg,#FF6B5E,#FFB020 52%,#7B61FF); color:#FFFFFF; font-weight:800; border:none; border-radius:14px; cursor:pointer; transition:transform .15s ease, box-shadow .2s ease; box-shadow:0 0 0 rgba(255,107,94,0); white-space:nowrap; }
+.nl-cta { background:var(--brand-gradient); color:#FFFFFF; font-weight:800; border:none; border-radius:14px; cursor:pointer; transition:transform .15s ease, box-shadow .2s ease; box-shadow:0 0 0 rgba(255,107,94,0); white-space:nowrap; }
 .nl-cta:hover { box-shadow:0 0 32px rgba(255,107,94,.35); }
 .nl-cta:active { transform:scale(.97); }
 .nl-cta:disabled { opacity:.6; cursor:wait; }
@@ -513,11 +514,7 @@ function AuthChapter() {
               border: 'var(--auth-inner-border)',
             }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center', marginBottom: 24 }}>
-              <div style={{
-                width: 56, height: 56, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: '1.6rem',
-                background: 'var(--auth-badge-bg)', border: 'var(--auth-badge-border)', boxShadow: 'var(--auth-badge-shadow)',
-              }}>🥗</div>
+              <Wordmark size={56} showText={false} />
               <h2 className="nl-authtitle" style={{ margin: 0, fontSize: '1.75rem', fontWeight: 800, color: 'var(--auth-heading)', letterSpacing: '-.01em' }}>
                 {isSignIn ? 'Sign in to your account' : 'Create your account'}
               </h2>
@@ -543,7 +540,7 @@ function AuthChapter() {
                 <AuthPasswordInput show={showPw} onToggleShow={() => setShowPw((s) => !s)} placeholder="Password"
                   autoComplete="current-password" required disabled={loading}
                   value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} />
-                <button type="submit" disabled={loading} className="nl-cta" style={{ height: 58, width: '100%', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: '1.05rem', fontWeight: 800, color: '#FFFFFF', marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: 'linear-gradient(90deg,#FDB03C,#FF5F6D 55%,#8A63D2)', boxShadow: 'var(--auth-btn-shadow)' }}>
+                <button type="submit" disabled={loading} className="nl-cta" style={{ height: 58, width: '100%', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: '1.05rem', fontWeight: 800, color: '#FFFFFF', marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: 'var(--brand-gradient)', boxShadow: 'var(--auth-btn-shadow)' }}>
                   {loading ? 'Signing in…' : 'Sign In →'}
                 </button>
                 <div style={{ textAlign: 'right', marginTop: 10 }}>
@@ -562,7 +559,7 @@ function AuthChapter() {
                 <AuthPasswordInput show={showPw2} onToggleShow={() => setShowPw2((s) => !s)} placeholder="Confirm password"
                   autoComplete="new-password" required disabled={loading}
                   value={signupForm.confirmPassword} onChange={(e) => setSignupForm({ ...signupForm, confirmPassword: e.target.value })} />
-                <button type="submit" disabled={loading} className="nl-cta" style={{ height: 58, width: '100%', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: '1.05rem', fontWeight: 800, color: '#FFFFFF', marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: 'linear-gradient(90deg,#FDB03C,#FF5F6D 55%,#8A63D2)', boxShadow: 'var(--auth-btn-shadow)' }}>
+                <button type="submit" disabled={loading} className="nl-cta" style={{ height: 58, width: '100%', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: '1.05rem', fontWeight: 800, color: '#FFFFFF', marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: 'var(--brand-gradient)', boxShadow: 'var(--auth-btn-shadow)' }}>
                   {loading ? 'Creating account…' : 'Sign Up →'}
                 </button>
               </form>
@@ -654,9 +651,8 @@ const FEATURES = [
 function LandingHero() {
   return (
     <header style={{ position: 'relative', padding: '72px 4vw 56px', maxWidth: 1200, margin: '0 auto', textAlign: 'center' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 28 }}>
-        <span style={{ fontSize: '1.6rem' }}>🥗</span>
-        <span style={{ fontFamily: "'Clash Display',sans-serif", fontWeight: 800, fontSize: '1.25rem', letterSpacing: '0.02em' }}>NUTRIAI</span>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 28 }}>
+        <Wordmark size={44} color="#F5EFE4" />
       </div>
       <p className="nl-kicker" style={{ color: '#FF8A3C', margin: '0 0 18px' }}>AI nutrition coach · Free forever</p>
       <h1 className="nl-campaign" style={{ margin: '0 auto', fontSize: 'clamp(2.4rem, 6.5vw, 4.6rem)', maxWidth: 900 }}>
@@ -738,7 +734,7 @@ function LandingFooter() {
   return (
     <footer style={{ borderTop: '1px solid rgba(255,107,94,0.12)', padding: '32px 4vw 40px', maxWidth: 1200, margin: '0 auto', display: 'flex', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', alignItems: 'center' }}>
       <div>
-        <div style={{ fontWeight: 800 }}>🥗 NUTRIAI</div>
+        <Wordmark size={28} color="#F5EFE4" />
         <div style={{ color: '#A8A29E', fontSize: '0.85rem', marginTop: 4 }}>Track nutrition. Predict health. Get fit with AI.</div>
       </div>
       <nav style={{ display: 'flex', gap: 20, flexWrap: 'wrap', fontSize: '0.9rem' }}>

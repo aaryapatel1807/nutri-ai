@@ -32,6 +32,13 @@
   --accent-glow: #4FD3ED;
   --accent-purple: #7B61FF;
   --on-accent: #FFFFFF;
+  /* ─── Brand tokens (single source of truth — the landing used to hardcode
+         these same hex values, which is how the two systems drifted) ─── */
+  --brand-coral: #FF6B5E;
+  --brand-amber: #FFB020;
+  --brand-violet: #7B61FF;
+  --brand-blue: #15B2CF;
+  --brand-gradient: linear-gradient(135deg, #FF6B5E, #FFB020 52%, #7B61FF);
   /* ─── Aurora Pop multicolor system ─── */
   --pop-coral: #FF6B5E;   --pop-coral-deep: #E14E42;   --pop-coral-soft: #FFD9D4;
   --pop-amber: #FFB020;   --pop-amber-deep: #D98A06;   --pop-amber-soft: #FFE9C2;

@@ -3,6 +3,7 @@ import { useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { auth } from '../../lib/api'
+import Wordmark from '../../components/shared/Wordmark'
 
 // Reset password — reached from the emailed link:
 // /reset-password?token=<single-use token, 1 hour expiry>
@@ -77,7 +78,7 @@ export default function ResetPasswordPage() {
   return (
     <div style={{ minHeight: '100vh', background: '#141210', color: '#F5EFE4', fontFamily: "'Satoshi',sans-serif", display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
       <div style={{ width: '100%', maxWidth: 440, background: 'rgba(20,15,15,0.6)', border: '1px solid rgba(255,160,110,0.35)', borderRadius: 28, padding: '32px', boxSizing: 'border-box', boxShadow: '0 0 90px rgba(255,120,60,0.14), 0 24px 60px rgba(0,0,0,0.45)' }}>
-        <div style={{ fontSize: '1.6rem', marginBottom: 8 }}>🥗</div>
+        <div style={{ marginBottom: 12 }}><Wordmark size={40} color="#F5EFE4" /></div>
         <h1 style={{ margin: '0 0 8px', fontSize: '1.5rem', fontWeight: 800 }}>Set a new password</h1>
         <Suspense fallback={<p style={{ color: '#A8A29E' }}>Loading…</p>}>
           <ResetForm />

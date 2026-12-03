@@ -273,7 +273,7 @@ export default function Dashboard() {
   }, [query])
 
   const age = ageFromDob(profile?.dob)
-  const handle = (user.email || '').split('@')[0]
+  const handle = isDemoUser(user) ? 'demo-guest' : (user.email || '').split('@')[0]
 
   // ── shared glass styles (theme-aware via CSS vars) ──
   const glass = {

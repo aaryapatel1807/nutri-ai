@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { auth } from '../../lib/api'
+import Wordmark from '../../components/shared/Wordmark'
 
 // Forgot password — the backend endpoint already existed; the sign-in page
 // never linked to it. The backend always returns the same generic message
@@ -31,7 +32,7 @@ export default function ForgotPasswordPage() {
   return (
     <div style={{ minHeight: '100vh', background: '#141210', color: '#F5EFE4', fontFamily: "'Satoshi',sans-serif", display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
       <div style={{ width: '100%', maxWidth: 440, background: 'rgba(20,15,15,0.6)', border: '1px solid rgba(255,160,110,0.35)', borderRadius: 28, padding: '32px', boxSizing: 'border-box', boxShadow: '0 0 90px rgba(255,120,60,0.14), 0 24px 60px rgba(0,0,0,0.45)' }}>
-        <div style={{ fontSize: '1.6rem', marginBottom: 8 }}>🥗</div>
+        <div style={{ marginBottom: 12 }}><Wordmark size={40} color="#F5EFE4" /></div>
         <h1 style={{ margin: '0 0 8px', fontSize: '1.5rem', fontWeight: 800 }}>Forgot your password?</h1>
         {done ? (
           <>

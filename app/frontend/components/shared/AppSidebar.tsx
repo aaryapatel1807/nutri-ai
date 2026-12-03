@@ -7,6 +7,7 @@ import {
   User as UserIcon, LogOut, ChevronsLeft,
 } from 'lucide-react'
 import { UserProfileSidebar } from '@/components/ui/menu'
+import Wordmark from '@/components/shared/Wordmark'
 import api, { auth } from '@/lib/api'
 import useIsMobile from '@/lib/useIsMobile'
 
@@ -52,17 +53,24 @@ export default function AppSidebar({ mobileOpen = false, onNavigate = () => {}, 
   const pathname = usePathname()
   const router = useRouter()
   const isMobile = useIsMobile()
-  const [profile, setProfile] = useState({ name: 'User', email: '' })
+  const [profile, setProfile] = useState({ name: 'Athlete', email: '' })
   const [xpData, setXpData] = useState({ totalXP: 0, level: 1, levelName: 'Rookie', nextLevelXP: 500 })
 
   useEffect(() => {
+    // Identity: cached user first, then the real profile from the backend.
+    // The old code only read the cache, so a missing/stale cache rendered
+    // "User" in the sidebar while the dashboard showed the real name.
+    const applyUser = (u: any) => {
+      if (!u) return
+      setProfile({ name: u.name || 'Athlete', email: u.email || '' })
+    }
     try {
       const raw = localStorage.getItem('nutriai_user')
-      if (raw && raw !== 'undefined') {
-        const parsed = JSON.parse(raw)
-        setProfile({ name: parsed.name || 'User', email: parsed.email || '' })
-      }
+      if (raw && raw !== 'undefined') applyUser(JSON.parse(raw))
     } catch (e) { /* keep defaults */ }
+    api.get('/api/auth/me')
+      .then((res: any) => applyUser(res.data?.user || res.data))
+      .catch(() => {}) // cache already applied; sidebar still renders
 
     api.get('/api/badges/xp')
       .then((res: any) => { if (res.data) setXpData(res.data) })
@@ -164,6 +172,9 @@ export default function AppSidebar({ mobileOpen = false, onNavigate = () => {}, 
             <ChevronsLeft size={16} />
           </button>
         )}
+        <div style={{ padding: '18px 20px 4px' }}>
+          <Wordmark size={34} />
+        </div>
         <UserProfileSidebar
           user={{ name: profile.name, email: profile.email, avatarUrl: initialsAvatar(profile.name) }}
           navItems={navItems}

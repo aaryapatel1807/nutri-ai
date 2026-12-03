@@ -49,7 +49,7 @@ export function drawRecapCard(ctx, d) {
   // Brand
   ctx.fillStyle = AMBER
   ctx.font = '700 34px Arial'
-  ctx.fillText('🥗  NUTRIAI', cx, y)
+  ctx.fillText('NUTRIAI', cx, y)
   y += 66
 
   // Headline
@@ -225,7 +225,7 @@ export default function ShareCard({ data }) {
           background: 'radial-gradient(420px circle at 50% -60px, rgba(46,125,255,0.25), transparent 70%)'
         }} />
         <div style={{ position: 'relative', padding: '8%', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ color: AMBER, fontWeight: 700, fontSize: 'clamp(0.7rem, 2.6vw, 1rem)', letterSpacing: '0.06em' }}>🥗 NUTRIAI</div>
+          <div style={{ color: AMBER, fontWeight: 700, fontSize: 'clamp(0.7rem, 2.6vw, 1rem)', letterSpacing: '0.06em' }}>NUTRIAI</div>
           <div style={{
             fontFamily: "'Clash Display', sans-serif",
             fontWeight: 900, fontSize: 'clamp(1.6rem, 7vw, 2.6rem)',
