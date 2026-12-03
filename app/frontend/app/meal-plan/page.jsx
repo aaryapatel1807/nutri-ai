@@ -156,16 +156,6 @@ const GOAL_MATCH = {
 // 'Vegan' filter should also match plans tagged 'Plant Based'
 const DIET_MATCH = { 'Vegan': ['Vegan', 'Plant Based'] }
 
-const WEEKLY_NUTRITION = [
-  { day:'Mon', cal:2240, pro:168, carb:252, fat:68 },
-  { day:'Tue', cal:2180, pro:162, carb:244, fat:64 },
-  { day:'Wed', cal:2320, pro:174, carb:268, fat:72 },
-  { day:'Thu', cal:2100, pro:158, carb:238, fat:60 },
-  { day:'Fri', cal:2280, pro:170, carb:258, fat:70 },
-  { day:'Sat', cal:2800, pro:160, carb:340, fat:90 },
-  { day:'Sun', cal:1800, pro:140, carb:210, fat:55 },
-]
-
 const GROCERY_LIST = {
   Proteins:  [
     { item:'Chicken Breast', qty:'1.5 kg',  cal:165,  price:'₹320', emoji:'🍗' },
@@ -229,6 +219,9 @@ export default function MealPlanPage() {
   const [waterError, setWaterError] = useState('')
   const [todayNutri, setTodayNutri] = useState(null)
   const [meProfile, setMeProfile] = useState(null)
+  const [planStats, setPlanStats] = useState(null)
+  const [weeklyReal, setWeeklyReal] = useState(null)
+  const [weeklyError, setWeeklyError] = useState('')
   const [nutriError, setNutriError] = useState('')
   const [savedPlanId, setSavedPlanId] = useState(null)
   const [planMsg, setPlanMsg] = useState('')
@@ -253,6 +246,8 @@ export default function MealPlanPage() {
     api.get(`/api/meals/today?${localDayQuery()}`).then(r => setTodayNutri(r.data)).catch(() => setNutriError('Could not load today\u2019s nutrition.'))
     api.get('/api/water').then(r => { setWaterLogs(r.data.logs || []); setWaterGlasses(Math.round((r.data.totalMl || 0) / 250)) }).catch(() => setWaterError('Could not load water intake.'))
     api.get('/api/auth/me').then(r => { setMeProfile(r.data); if (r.data?.waterGoal) setWaterGoalL(r.data.waterGoal) }).catch(() => {})
+    api.get('/api/stats').then(r => setPlanStats(r.data)).catch(() => {})
+    api.get('/api/meals/weekly').then(r => setWeeklyReal(Array.isArray(r.data) ? r.data : [])).catch(() => setWeeklyError('Could not load this week\u2019s nutrition.'))
   }, [])
   useEffect(() => { if (prefsLoaded.current) { try { localStorage.setItem('nutriai_grocery_checked', JSON.stringify(checkedGrocery)) } catch {} } }, [checkedGrocery])
   useEffect(() => { if (prefsLoaded.current) { try { localStorage.setItem('nutriai_hydration_schedule', JSON.stringify(scheduleDone)) } catch {} } }, [scheduleDone])
@@ -341,6 +336,10 @@ export default function MealPlanPage() {
   }
 
   const macroTarget = MACRO_TARGETS[activeMacroGoal] || MACRO_TARGETS['Muscle Building']
+  // The preset macros add up to more than the stated target (e.g. 210g P +
+  // 320g C + 85g F = 2,885 kcal, not 2,800). Every % on this tab uses the
+  // macro sum as its denominator, so list and donut can never disagree.
+  const macroSumKcal = macroTarget.p * 4 + macroTarget.c * 4 + macroTarget.f * 9
 
   return (
 
@@ -382,17 +381,17 @@ export default function MealPlanPage() {
                   WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent'
                 }}>Meal Plan Intelligence 🍽️</h1>
                 <p style={{ color:'var(--text-muted)', margin:0, fontSize:'0.9rem' }}>
-                  {MEAL_PLANS.length} premium plans · 500+ optimized meals
+                  {MEAL_PLANS.length} sample plans · {MEAL_PLANS.reduce((a, p) => a + Object.values(p.meals || {}).flat().length, 0)} sample meals
                 </p>
               </div>
 
               {/* Today stats */}
               <div style={{ display:'flex', gap:'12px', flexWrap:'wrap' }}>
                 {[
-                  { icon:'🔥', label:'Calories',  val:'1,840 / 2,800', color:'#FF6B5E' },
-                  { icon:'💪', label:'Protein',   val:'142 / 210g',    color:'#15B2CF' },
-                  { icon:'⚡', label:'Streak',    val:'14 days',       color:'#FFD700' },
-                  { icon:'💧', label:'Hydration', val:'6 / 8 glasses', color:'#4FD3ED' },
+{ icon:'🔥', label:'Calories',  val:`${Math.round(todayNutri?.totalCalories || 0)} / ${(todayNutri?.goalCalories || meProfile?.calorieGoal || 2000).toLocaleString('en-GB')}`, color:'#FF6B5E' },
+                  { icon:'💪', label:'Protein',   val:`${Math.round(todayNutri?.protein || 0)} / ${meProfile?.proteinGoal || 150}g`,    color:'#15B2CF' },
+                  { icon:'⚡', label:'Streak',    val:`${planStats?.streak ?? 0} day${planStats?.streak === 1 ? '' : 's'}`,       color:'#FFD700' },
+                  { icon:'💧', label:'Hydration', val:`${waterGlasses} / ${waterGoalGlasses} glasses`, color:'#4FD3ED' },
                 ].map(s => (
                   <div key={s.label} style={{
                     background:'var(--bg-card)',
@@ -668,7 +667,8 @@ export default function MealPlanPage() {
                 {/* Day tabs */}
                 <div style={{ display:'flex', gap:'8px', marginBottom:'24px', flexWrap:'wrap' }}>
                   {DAYS.map((day, i) => {
-                    const nutrition = WEEKLY_NUTRITION[i]
+                    const dayMeals = activePlanView?.meals?.[day] || []
+                    const dayKcal = dayMeals.reduce((a, m) => a + (m.cal || 0), 0)
                     const active = activeDay === day
                     return (
                       <motion.button key={day} whileHover={{ scale:1.05 }} whileTap={{ scale:0.95 }}
@@ -683,7 +683,7 @@ export default function MealPlanPage() {
                         }}
                       >
                         <div style={{ fontWeight:700 }}>{day.slice(0,3)}</div>
-                        {nutrition && <div style={{ fontSize:'0.68rem', opacity:0.8 }}>{nutrition.cal} kcal</div>}
+                        <div style={{ fontSize:'0.68rem', opacity:0.8 }}>{dayMeals.length ? `${dayKcal.toLocaleString('en-GB')} kcal` : '—'}</div>
                       </motion.button>
                     )
                   })}
@@ -838,37 +838,49 @@ export default function MealPlanPage() {
                     <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.1rem', marginBottom:'20px' }}>
                       📈 Weekly Calorie Overview
                     </h3>
+                    {weeklyError ? (
+                      <div style={{ color:'#FF6B5E', fontSize:'0.85rem', padding:'20px 0', textAlign:'center' }}>{weeklyError}</div>
+                    ) : !weeklyReal ? (
+                      <div style={{ color:'var(--text-muted)', fontSize:'0.85rem', padding:'20px 0', textAlign:'center' }}>Loading this week…</div>
+                    ) : (
                     <div style={{ display:'flex', alignItems:'flex-end', gap:'12px', height:'140px', marginBottom:'8px' }}>
-                      {WEEKLY_NUTRITION.map((d,i) => {
-                        const max = 2800
-                        const goalH = (2800/max)*100
-                        const actH  = (d.cal/max)*100
-                        return (
-                          <div key={d.day} style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', height:'100%', justifyContent:'flex-end', position:'relative' }}>
+                      {(() => {
+                        const goal = weeklyReal[0]?.goal || todayNutri?.goalCalories || meProfile?.calorieGoal || 2000
+                        const max = Math.max(goal, ...weeklyReal.map(d => d.cal || 0), 1)
+                        const goalH = (goal / max) * 100
+                        return weeklyReal.map((d, i) => {
+                          const actH = ((d.cal || 0) / max) * 100
+                          return (
+                          <div key={d.day + i} style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', height:'100%', justifyContent:'flex-end', position:'relative' }}>
                             {/* Goal line */}
                             <div style={{
                               position:'absolute', bottom:`${goalH}%`, left:0, right:0,
                               height:'1px', background:'rgba(46,125,255,0.3)',
                               borderTop:'1px dashed rgba(46,125,255,0.5)'
                             }}/>
-                            <div style={{ color:'var(--text-muted)', fontSize:'0.68rem', marginBottom:'4px' }}>{d.cal}</div>
+                            <div style={{ color:'var(--text-muted)', fontSize:'0.68rem', marginBottom:'4px' }}>{d.cal || 0}</div>
                             <motion.div
                               initial={{ height:0 }}
                               animate={{ height:`${actH}%` }}
                               transition={{ delay:i*0.08, duration:0.6, type:'spring' }}
                               style={{
                                 width:'100%', borderRadius:'6px 6px 0 0',
-                                background: d.cal > 2800
+                                background: (d.cal || 0) > goal
                                   ? 'linear-gradient(180deg,#FF6B5E,#FF6B5E80)'
                                   : 'linear-gradient(180deg,#FFB020,#FFB02040)',
-                                boxShadow: d.cal >= 2700 ? '0 0 16px rgba(255,107,94,0.4)' : 'none'
+                                boxShadow: (d.cal || 0) >= goal * 0.97 ? '0 0 16px rgba(255,107,94,0.4)' : 'none'
                               }}
                             />
                             <div style={{ color:'#4B5563', fontSize:'0.7rem', marginTop:'6px', fontWeight:600 }}>{d.day}</div>
                           </div>
-                        )
-                      })}
+                          )
+                        })
+                      })()}
                     </div>
+                    )}
+                    {weeklyReal && weeklyReal.every(d => !(d.cal > 0)) && (
+                      <div style={{ color:'var(--text-muted)', fontSize:'0.8rem', marginBottom:'8px' }}>No meals logged this week yet — log a meal and this chart fills in.</div>
+                    )}
                     <div style={{ display:'flex', gap:'16px' }}>
                       <div style={{ display:'flex', alignItems:'center', gap:'6px' }}>
                         <div style={{ width:'12px', height:'12px', borderRadius:'2px', background:'#FFB020' }}/>
@@ -933,14 +945,14 @@ export default function MealPlanPage() {
                       </thead>
                       <tbody>
                         {[
-                          { label:'Protein', key:'pro', max:210, color:'#15B2CF' },
-                          { label:'Carbs',   key:'carb',max:320, color:'#FFB020' },
+                          { label:'Protein', key:'protein', max:210, color:'#15B2CF' },
+                          { label:'Carbs',   key:'carbs',max:320, color:'#FFB020' },
                           { label:'Fat',     key:'fat', max:85,  color:'#7B61FF' },
                           { label:'Calories',key:'cal', max:2800,color:'#FF6B5E' },
                         ].map(row => (
                           <tr key={row.label}>
                             <td style={{ color:'var(--text-faint)', fontSize:'0.8rem', padding:'4px 8px', whiteSpace:'nowrap' }}>{row.label}</td>
-                            {WEEKLY_NUTRITION.map((day,di) => {
+                            {(weeklyReal || []).map((day,di) => {
                               const val = day[row.key]
                               const pct = val/row.max
                               return (
@@ -1099,9 +1111,9 @@ export default function MealPlanPage() {
                     </h3>
                     {[
                       { label:'Calories', val:macroTarget.cal, unit:'kcal', color:'#15B2CF', icon:'🔥', pct:100, desc:'Total energy target' },
-                      { label:'Protein',  val:macroTarget.p,   unit:'g',    color:'#15B2CF', icon:'💪', pct:Math.round((macroTarget.p*4/macroTarget.cal)*100), desc:'Muscle building & repair' },
-                      { label:'Carbs',    val:macroTarget.c,   unit:'g',    color:'#FFB020', icon:'⚡', pct:Math.round((macroTarget.c*4/macroTarget.cal)*100), desc:'Energy & performance' },
-                      { label:'Fat',      val:macroTarget.f,   unit:'g',    color:'#FFD700', icon:'🥑', pct:Math.round((macroTarget.f*9/macroTarget.cal)*100), desc:'Hormones & cell health' },
+                      { label:'Protein',  val:macroTarget.p,   unit:'g',    color:'#15B2CF', icon:'💪', pct:Math.round((macroTarget.p*4/macroSumKcal)*100), desc:'Muscle building & repair' },
+                      { label:'Carbs',    val:macroTarget.c,   unit:'g',    color:'#FFB020', icon:'⚡', pct:Math.round((macroTarget.c*4/macroSumKcal)*100), desc:'Energy & performance' },
+                      { label:'Fat',      val:macroTarget.f,   unit:'g',    color:'#FFD700', icon:'🥑', pct:Math.round((macroTarget.f*9/macroSumKcal)*100), desc:'Hormones & cell health' },
                     ].map((m,i) => (
                       <div key={m.label} style={{ marginBottom:'20px' }}>
                         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'8px' }}>
@@ -1179,8 +1191,8 @@ export default function MealPlanPage() {
                           )
                         })
                       })()}
-                      <text x="100" y="95" textAnchor="middle" fill="var(--text-primary)" fontSize="16" fontWeight="800" fontFamily="'Clash Display',sans-serif">{macroTarget.cal}</text>
-                      <text x="100" y="112" textAnchor="middle" fill="var(--text-muted)" fontSize="11">kcal/day</text>
+                      <text x="100" y="95" textAnchor="middle" fill="var(--text-primary)" fontSize="16" fontWeight="800" fontFamily="'Clash Display',sans-serif">{macroSumKcal.toLocaleString('en-GB')}</text>
+                      <text x="100" y="112" textAnchor="middle" fill="var(--text-muted)" fontSize="11">kcal from macros</text>
                     </svg>
                     <div style={{ display:'flex', gap:'20px', marginTop:'16px' }}>
                       {[

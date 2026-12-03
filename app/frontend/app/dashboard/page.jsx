@@ -66,6 +66,7 @@ export default function Dashboard() {
   const [stats, setStats] = useState(null)
   const [sleepLogs, setSleepLogs] = useState([])
   const [recentWorkouts, setRecentWorkouts] = useState([])
+  const [allWorkouts, setAllWorkouts] = useState([])
   const [weightHistory, setWeightHistory] = useState([])
   // Reload weight history (after a Log Weight save) without reloading the page.
   const loadWeight = async () => {
@@ -159,7 +160,7 @@ export default function Dashboard() {
             return
           }
         }
-        if (workoutsData.status === 'fulfilled' && Array.isArray(workoutsData.value)) setRecentWorkouts(workoutsData.value.slice(0, 3))
+        if (workoutsData.status === 'fulfilled' && Array.isArray(workoutsData.value)) { setAllWorkouts(workoutsData.value); setRecentWorkouts(workoutsData.value.slice(0, 3)) }
         else errs.workouts = 'Could not load recent workouts.'
         if (weightData.status === 'fulfilled' && Array.isArray(weightData.value)) setWeightHistory(weightData.value)
         else errs.weight = 'Could not load weight history.'
@@ -202,6 +203,12 @@ export default function Dashboard() {
   const scoreColor = dayScore < 40 ? '#FF6B5E' : dayScore < 70 ? '#FFB020' : '#7B61FF'
   const scoreZone = dayScore < 40 ? 'WARMING UP' : dayScore < 70 ? 'BUILDING' : dayScore < 90 ? 'STRONG' : 'ON FIRE'
 
+  const lastWorkout = allWorkouts[0] || null
+  const weekWorkouts = useMemo(() => {
+    const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 7)
+    return allWorkouts.filter(w => new Date(w.completedAt || w.date || 0) >= weekAgo)
+  }, [allWorkouts])
+  const weekMinutes = weekWorkouts.reduce((a, w) => a + (w.duration || 0), 0)
   const sleepByDay = useMemo(() => {
     const m = {}
     sleepLogs.forEach(l => { m[new Date(l.date).toISOString().split('T')[0]] = l })
@@ -288,7 +295,7 @@ export default function Dashboard() {
     setUserXP(xp)
   })
   const retryWorkouts = () => retrySection('workouts', () => api.get('/api/workouts').then(r => r.data),
-    v => setRecentWorkouts(Array.isArray(v) ? v.slice(0, 3) : []))
+    v => { const list = Array.isArray(v) ? v : []; setAllWorkouts(list); setRecentWorkouts(list.slice(0, 3)) })
 
   if (loading) {
     return (
@@ -624,21 +631,34 @@ export default function Dashboard() {
               style={{ ...glass, padding: '22px', overflow: 'hidden', position: 'relative' }}>
               <div style={{ display: 'flex', gap: '18px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 180px', minWidth: 0 }}>
-                  <div style={cardTitle}>Today's Mission</div>
+                  <div style={cardTitle}>{lastWorkout ? 'Last Workout' : "Today's Mission"}</div>
+                  {lastWorkout ? (
+                    <>
                   <div style={{ fontFamily: "'Clash Display',sans-serif", fontSize: '1.25rem', fontWeight: 700,
-                    color: 'var(--text-primary)', margin: '8px 0 10px' }}>Upper Body Strength</div>
+                    color: 'var(--text-primary)', margin: '8px 0 10px' }}>{lastWorkout.name || 'Workout'}</div>
                   <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
-                    {['⏱ 45 min', '🔥 320 kcal'].map(c => (
+                    {[`⏱ ${lastWorkout.duration || 0} min`, `🔥 ${lastWorkout.calories || 0} kcal`].map(c => (
                       <span key={c} style={{ background: 'var(--track)', border: '1px solid var(--border)',
                         borderRadius: '99px', padding: '4px 12px', color: 'var(--text-primary)', fontSize: '0.76rem', fontWeight: 600 }}>{c}</span>
                     ))}
                   </div>
-                  {['Push Ups 4×12', 'Dumbbell Rows 3×10', 'Shoulder Press 3×10'].map(e => (
-                    <div key={e} style={{ padding: '7px 0', borderBottom: '1px solid var(--border)',
+                  {(lastWorkout.exercises || []).slice(0, 3).map((e, idx) => (
+                    <div key={idx} style={{ padding: '7px 0', borderBottom: '1px solid var(--border)',
                       color: 'var(--text-muted)', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Zap size={12} style={{ color: '#15B2CF' }} /> {e}
+                      <Zap size={12} style={{ color: '#15B2CF' }} /> {e.name}{e.sets ? ` ${e.sets}×${e.reps || ''}` : ''}
                     </div>
                   ))}
+                  {(lastWorkout.exercises || []).length === 0 && (
+                    <div style={{ padding: '7px 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
+                      {lastWorkout.exercises?.length || 0} exercises logged · {new Date(lastWorkout.completedAt || lastWorkout.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                    </div>
+                  )}
+                    </>
+                  ) : (
+                    <div style={{ padding: '14px 0', color: 'var(--text-muted)', fontSize: '0.88rem', lineHeight: 1.6 }}>
+                      No workouts logged yet. Start your first session and it will show up here with its real time, calories and exercises.
+                    </div>
+                  )}
                   <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
                     onClick={() => window.location.href = '/workout'}
                     style={{ width: '100%', marginTop: '14px', padding: '12px', border: 'none', borderRadius: '14px',
@@ -654,8 +674,8 @@ export default function Dashboard() {
                     style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
                   <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(200deg,transparent 40%,rgba(20,12,6,0.55))' }} />
                   <div style={{ position: 'absolute', left: '12px', bottom: '12px', color: '#fff' }}>
-                    <div style={{ fontSize: '1.05rem', fontWeight: 700, fontFamily: "'Clash Display',sans-serif" }}>12 km</div>
-                    <div style={{ fontSize: '0.7rem', opacity: 0.85 }}>This week's distance</div>
+                    <div style={{ fontSize: '1.05rem', fontWeight: 700, fontFamily: "'Clash Display',sans-serif" }}>{weekWorkouts.length > 0 ? `${weekWorkouts.length} workout${weekWorkouts.length === 1 ? '' : 's'} · ${weekMinutes} min` : 'No workouts yet'}</div>
+                    <div style={{ fontSize: '0.7rem', opacity: 0.85 }}>This week</div>
                   </div>
                 </div>
               </div>
@@ -727,7 +747,7 @@ export default function Dashboard() {
                         {meta.emoji}
                         <span style={{ position: 'absolute', top: '8px', left: '8px', background: 'rgba(255,255,255,0.85)',
                           borderRadius: '99px', padding: '3px 10px', fontSize: '0.68rem', fontWeight: 700, color: '#1C1917' }}>
-                          Day {i + 1}
+                          {meal.date ? new Date(meal.date).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit' }) : (meal.mealType || 'Meal')}
                         </span>
                       </div>
                       <div style={{ padding: '12px 14px' }}>

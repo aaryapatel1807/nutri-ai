@@ -839,11 +839,11 @@ export default function ProfilePage() {
                         🔐 Account
                       </h3>
                       {[
-                        { label:'Member Since', val:'January 15, 2025',  icon:'📅', color:theme.primary  },
-                        { label:'Plan',          val:'NutriAI Pro 🌟',    icon:'⭐', color:'#FFD700'      },
-                        { label:'Workouts',      val:'142 completed',     icon:'🏋️',color:theme.secondary},
-                        { label:'Meals Logged',  val:'867 meals',         icon:'🍽️',color:'#B5E5F2'      },
-                        { label:'AI Chats',      val:'58 conversations',  icon:'🤖', color:'#A78BFA'     },
+                        { label:'Member Since', val: realStats?.memberSince ? new Date(realStats.memberSince).toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric' }) : '—',  icon:'📅', color:theme.primary  },
+                        { label:'Plan',          val:'Free',    icon:'⭐', color:'#FFD700'      },
+                        { label:'Workouts',      val:`${realStats?.totalWorkouts ?? 0} completed`,     icon:'🏋️',color:theme.secondary},
+                        { label:'Meals Logged',  val:`${realStats?.totalMeals ?? 0} meals`,         icon:'🍽️',color:'#B5E5F2'      },
+                        { label:'Badges',        val:`${realStats?.totalBadges ?? 0} earned`,  icon:'🏅', color:'#A78BFA'     },
                       ].map(s => (
                         <div key={s.label} style={{
                           display:'flex', justifyContent:'space-between', alignItems:'center',

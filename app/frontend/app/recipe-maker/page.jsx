@@ -2,10 +2,22 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion'
 import api, { ml } from '../../lib/api'
+import { FOODS } from '../../lib/foods-db'
+
+// Recipes whose dish exists in the food database use the database's macros
+// (one serving = the database serving), so the same dish never shows two
+// different calorie counts in different parts of the app.
+const normName = n => (n || '').toLowerCase().replace(/\s*\([^)]*\)\s*/g, '').trim()
+const DB_BY_NAME = new Map(FOODS.map(f => [normName(f.name), f]))
+const withDbMacros = r => {
+  const db = DB_BY_NAME.get(normName(r.name))
+  if (!db) return r
+  return { ...r, calories: db.kcal, protein: db.p, carbs: db.c, fat: db.f, dbServing: db.serving }
+}
 import useIsMobile from '../../lib/useIsMobile'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 
-const RECIPES = [
+const RECIPES_RAW = [
   {
     id:1, name:'Paneer Butter Masala', emoji:'🧀', time:30, calories:420,
     protein:18, carbs:28, fat:28, difficulty:'Medium', cuisine:'Indian',
@@ -55,6 +67,8 @@ const RECIPES = [
     steps:['Toast sourdough','Mash avocado with lime','Poach or fry eggs','Top and season']
   },
 ]
+
+const RECIPES = RECIPES_RAW.map(withDbMacros)
 
 const FILTERS = ['All','Indian','Western','Japanese','Healthy','Vegan','High Protein','Quick']
 

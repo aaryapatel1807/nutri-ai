@@ -161,6 +161,7 @@ export default function AICoach() {
   // ✅ FIX: userId stored in state, resolved lazily on client only (safe for Next.js SSR).
   // localStorage does not exist during server-side prerender — must be accessed inside useEffect.
   const [userId, setUserId] = useState('guest')
+  const [userCtx, setUserCtx] = useState(null)
 
   // chatKey is a pure function of userId
   const chatKey = (personaId) => `nutriai_chat_${userId}_${personaId}`
@@ -169,6 +170,9 @@ export default function AICoach() {
   useEffect(() => {
     const currentUser = auth.getCurrentUser()
     if (currentUser?.id) setUserId(currentUser.id)
+    // Real profile for the coach: weight / goal / calorie target, so its
+    // answers agree with the rest of the app instead of inventing numbers.
+    auth.getMe().then(r => setUserCtx(r.data?.user || r.data || null)).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -253,10 +257,36 @@ export default function AICoach() {
     try {
       // ✅ FIXED: Route all AI calls through the backend proxy.
       // Contract: { message, history, user_data }
+      const ctx = userCtx ? [
+        userCtx.weight ? `weight ${userCtx.weight} kg` : null,
+        userCtx.height ? `height ${userCtx.height} cm` : null,
+        userCtx.age ? `age ${userCtx.age}` : null,
+        userCtx.gender ? `gender ${userCtx.gender}` : null,
+        userCtx.fitnessGoal ? `goal ${userCtx.fitnessGoal}` : null,
+        userCtx.calorieGoal ? `daily target ${userCtx.calorieGoal} kcal` : null,
+        userCtx.proteinGoal ? `${userCtx.proteinGoal}g protein` : null,
+        userCtx.carbGoal ? `${userCtx.carbGoal}g carbs` : null,
+        userCtx.fatGoal ? `${userCtx.fatGoal}g fat` : null,
+        userCtx.targetWeight ? `target weight ${userCtx.targetWeight} kg` : null,
+      ].filter(Boolean).join(', ') : ''
       const res = await ml.chat({
         message: text,
         history: updatedHistory.slice(0, -1).map(m => ({ role: m.role, content: m.content })),
-        user_data: { persona: activePersona.id, systemPrompt: activePersona.systemPrompt }
+        user_data: {
+          persona: activePersona.id,
+          systemPrompt: activePersona.systemPrompt + (ctx
+            ? `\n\nUser context — use these real numbers and never invent others: ${ctx}.`
+            : ''),
+          weight: userCtx?.weight ?? null,
+          height: userCtx?.height ?? null,
+          age: userCtx?.age ?? null,
+          fitnessGoal: userCtx?.fitnessGoal ?? null,
+          calorieGoal: userCtx?.calorieGoal ?? null,
+          proteinGoal: userCtx?.proteinGoal ?? null,
+          carbGoal: userCtx?.carbGoal ?? null,
+          fatGoal: userCtx?.fatGoal ?? null,
+          targetWeight: userCtx?.targetWeight ?? null,
+        }
       })
       const data = res.data
 
