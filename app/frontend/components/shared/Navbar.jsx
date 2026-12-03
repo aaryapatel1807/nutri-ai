@@ -132,7 +132,7 @@ export default function Navbar({ onMenuClick = () => {}, collapsed = false, onTo
                 background: 'var(--border)',
                 backdropFilter: 'blur(10px)',
                 border: '1px solid var(--border)',
-                borderLeft: '2px solid #7B61FF',
+                borderLeft: '2px solid var(--pop-violet)',
                 borderRadius: '8px'
               }}>
                 <span style={{ fontSize: '0.8rem' }}>🤖</span>
@@ -198,7 +198,7 @@ export default function Navbar({ onMenuClick = () => {}, collapsed = false, onTo
               width: '36px',
               height: '36px',
               borderRadius: '50%',
-              background: 'linear-gradient(135deg, #F97316, #7B61FF)',
+              background: 'linear-gradient(135deg, #F97316, var(--pop-violet))',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',

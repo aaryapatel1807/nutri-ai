@@ -102,7 +102,7 @@ function PostCard({ post, isOwn, onKudos, onDelete, deleteArmed }) {
             background: liked ? 'rgba(46,125,255,0.14)' : 'transparent',
             border: liked ? '1px solid rgba(46,125,255,0.4)' : '1px solid var(--border)',
             borderRadius: 999, padding: '0.45rem 0.9rem', cursor: 'pointer',
-            color: liked ? '#E14E42' : 'var(--text-muted)',
+            color: liked ? 'var(--pop-coral-deep)' : 'var(--text-muted)',
             fontWeight: 700, fontSize: '0.85rem',
           }}
           aria-label="Give kudos"
@@ -232,7 +232,7 @@ export default function CommunityPage() {
             onClick={fetchPosts}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
-              background: 'linear-gradient(135deg, #E14E42, #FF6B5E)', color: '#1A1714',
+              background: 'linear-gradient(135deg, var(--pop-coral-deep), var(--pop-coral))', color: '#1A1714',
               border: 'none', borderRadius: 999, padding: '0.65rem 1.4rem',
               fontWeight: 700, cursor: 'pointer', fontSize: '0.9rem',
             }}
@@ -278,7 +278,7 @@ export default function CommunityPage() {
             width: 46, height: 46, borderRadius: 14,
             background: 'linear-gradient(135deg, rgba(46,125,255,0.25), rgba(21, 178, 207,0.12))',
             border: '1px solid rgba(46,125,255,0.35)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E14E42',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--pop-coral-deep)',
           }}
         >
           <Users size={22} />
@@ -326,7 +326,7 @@ export default function CommunityPage() {
             disabled={!draft.trim() || overLimit || posting}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
-              background: (!draft.trim() || overLimit || posting) ? 'var(--border)' : 'linear-gradient(135deg, #E14E42, #FF6B5E)',
+              background: (!draft.trim() || overLimit || posting) ? 'var(--border)' : 'linear-gradient(135deg, var(--pop-coral-deep), var(--pop-coral))',
               color: (!draft.trim() || overLimit || posting) ? 'var(--text-muted)' : '#1A1714',
               border: 'none', borderRadius: 999, padding: '0.6rem 1.3rem',
               fontWeight: 700, fontSize: '0.88rem',

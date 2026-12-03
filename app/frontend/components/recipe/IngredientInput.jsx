@@ -20,11 +20,11 @@ export default function IngredientInput() {
           onChange={(e) => setInput(e.target.value)}
           onKeyPress={(e) => e.key === 'Enter' && addIngredient()}
           placeholder="Add an ingredient..."
-          className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7B61FF]"
+          className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--pop-violet)]"
         />
         <button
           onClick={addIngredient}
-          className="bg-[#7B61FF] hover:bg-[#6A4FFF] text-white px-4 py-2 rounded-lg transition-colors"
+          className="bg-[var(--pop-violet)] hover:bg-[#6A4FFF] text-white px-4 py-2 rounded-lg transition-colors"
         >
           Add
         </button>

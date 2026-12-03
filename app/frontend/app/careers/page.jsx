@@ -91,7 +91,7 @@ export default function CareersPage() {
                 onClick={() => setActiveFilter(filter)}
                 className={`px-4 py-2 rounded-lg border transition-all whitespace-nowrap ${
                   activeFilter === filter
-                    ? 'bg-gradient-to-r from-[#FF6B5E] via-[#FFB020] to-[#7B61FF] text-white border-transparent'
+                    ? 'bg-gradient-to-r from-[var(--pop-coral)] via-[var(--pop-amber)] to-[var(--pop-violet)] text-white border-transparent'
                     : 'border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--track)]'
                 }`}
               >
@@ -115,7 +115,7 @@ export default function CareersPage() {
                   {/* Header */}
                   <div className="flex items-start justify-between mb-3">
                     <div className="text-3xl">{job.emoji}</div>
-                    <span className="text-xs px-2 py-1 bg-[#FFB020]/15 text-[#D97706] rounded-full">{job.type}</span>
+                    <span className="text-xs px-2 py-1 bg-[var(--pop-amber)]/15 text-[#D97706] rounded-full">{job.type}</span>
                   </div>
 
                   {/* Title & Department */}
@@ -139,7 +139,7 @@ export default function CareersPage() {
                   <a
                     href={`mailto:careers@nutriai.com?subject=${encodeURIComponent('Application: ' + job.title)}`}
                     onClick={(e) => e.stopPropagation()}
-                    className="mt-4 block w-full py-2 bg-gradient-to-r from-[#FF6B5E] via-[#FFB020] to-[#7B61FF] text-white rounded-lg font-semibold hover:opacity-90 transition-all text-center"
+                    className="mt-4 block w-full py-2 bg-gradient-to-r from-[var(--pop-coral)] via-[var(--pop-amber)] to-[var(--pop-violet)] text-white rounded-lg font-semibold hover:opacity-90 transition-all text-center"
                   >
                     Apply Now
                   </a>
@@ -153,10 +153,10 @@ export default function CareersPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.6 }}
-            className="text-center p-8 rounded-xl border border-[#FF6B5E]/30 bg-[#FF6B5E]/10 backdrop-blur-sm"
+            className="text-center p-8 rounded-xl border border-[var(--pop-coral)]/30 bg-[var(--pop-coral)]/10 backdrop-blur-sm"
           >
             <p className="text-gray-300 mb-4">Don't see the right fit? We're always looking for talented people.</p>
-            <a href="mailto:careers@nutriai.com" className="inline-block px-8 py-3 bg-gradient-to-r from-[#FF6B5E] via-[#FFB020] to-[#7B61FF] text-white rounded-lg font-semibold hover:bg-[#0D7F9B] transition-all">
+            <a href="mailto:careers@nutriai.com" className="inline-block px-8 py-3 bg-gradient-to-r from-[var(--pop-coral)] via-[var(--pop-amber)] to-[var(--pop-violet)] text-white rounded-lg font-semibold hover:bg-[var(--accent-deep)] transition-all">
               Send Your Resume
             </a>
           </motion.div>
@@ -182,7 +182,7 @@ export default function CareersPage() {
                 <p className="text-gray-300 mb-6">{selectedJob.description}</p>
                 <a
                   href={`mailto:careers@nutriai.com?subject=${encodeURIComponent('Application: ' + selectedJob.title)}`}
-                  className="block w-full py-3 bg-gradient-to-r from-[#FF6B5E] via-[#FFB020] to-[#7B61FF] text-white rounded-lg font-semibold hover:opacity-90 transition-all text-center"
+                  className="block w-full py-3 bg-gradient-to-r from-[var(--pop-coral)] via-[var(--pop-amber)] to-[var(--pop-violet)] text-white rounded-lg font-semibold hover:opacity-90 transition-all text-center"
                 >
                   Apply for this role
                 </a>

@@ -9,6 +9,7 @@
 // every day lands within 5% of its plan header on calories AND protein.
 
 import { FOODS } from './foods-db.js'
+import { photoForFood } from './recipe-photos.js'
 
 const BY_NAME = new Map(FOODS.map((f) => [f.name, f]))
 
@@ -26,7 +27,10 @@ function dish(time, type, name, prep, parts) {
     cal += food.kcal * factor; p += food.p * factor; c += food.c * factor; f += food.f * factor
     ingredients.push(factor === 1 ? foodName : `${factor}× ${foodName}`)
   }
-  return { time, type, name, cal: Math.round(cal), p: Math.round(p), c: Math.round(c), f: Math.round(f), emoji: BY_NAME.get(parts[0][0]).emoji, ingredients, prep }
+  // Turn 15: photo is the first component's real photo when one exists
+  // (lib/recipe-photos.js, existing repo assets only); otherwise null and
+  // the UI keeps the food emoji. The emoji stays as the fallback.
+  return { time, type, name, cal: Math.round(cal), p: Math.round(p), c: Math.round(c), f: Math.round(f), emoji: BY_NAME.get(parts[0][0]).emoji, photo: photoForFood(parts[0][0]), ingredients, prep }
 }
 
 /** Rounded mean of a plan's 7 day-menus — the plan header, recomputed from meals. */
@@ -301,7 +305,7 @@ export const MEAL_PLANS = [
     }
   },
   {
-    id:5, name:'Indian Fusion', emoji:'🇮🇳', duration:'4 weeks',
+    id:5, name:'Indian Fusion', emoji:'🍛', duration:'4 weeks',
     calories:2289, protein:107, carbs:308, fat:73,
     difficulty:'Beginner', goal:'Balanced Health',
     color:'#9DCE2C', glow:'rgba(157,206,44,0.3)',

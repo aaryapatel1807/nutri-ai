@@ -97,9 +97,9 @@ const WORKOUTS = [
       { name:'Barbell Bench Press',    sets:4, reps:'6-8',   rest:90,  muscle:'Chest',      emoji:'🏋️', tip:'Keep shoulder blades retracted' },
       { name:'Incline Dumbbell Press', sets:3, reps:'10-12', rest:75,  muscle:'Upper Chest', emoji:'💪', tip:'Control the negative' },
       { name:'Cable Chest Fly',        sets:3, reps:'12-15', rest:60,  muscle:'Chest',       emoji:'🦅', tip:'Squeeze at peak contraction' },
-      { name:'Overhead Press',         sets:4, reps:'8-10',  rest:90,  muscle:'Shoulders',   emoji:'⬆️', tip:'Brace your core throughout' },
+      { name:'Overhead Press',         sets:4, reps:'8-10',  rest:90,  muscle:'Shoulders',   emoji:'💪', tip:'Brace your core throughout' },
       { name:'Lateral Raises',         sets:4, reps:'15-20', rest:45,  muscle:'Side Delts',  emoji:'🦅', tip:'Lead with elbows not hands' },
-      { name:'Front Raises',           sets:3, reps:'12-15', rest:45,  muscle:'Front Delts', emoji:'⬆️', tip:'Avoid swinging' },
+      { name:'Front Raises',           sets:3, reps:'12-15', rest:45,  muscle:'Front Delts', emoji:'🎯', tip:'Avoid swinging' },
       { name:'Tricep Pushdown',        sets:4, reps:'12-15', rest:60,  muscle:'Triceps',     emoji:'💥', tip:'Keep elbows pinned to sides' },
       { name:'Skull Crushers',         sets:3, reps:'10-12', rest:75,  muscle:'Triceps',     emoji:'💀', tip:'Lower bar to forehead slowly' },
       { name:'Pull Ups',               sets:3, reps:'8-10',  rest:90,  muscle:'Back',        emoji:'🔝', tip:'Full range of motion' },
@@ -133,7 +133,7 @@ const WORKOUTS = [
     description:'Maximum calorie burn in minimum time',
     exercises:[
       { name:'Burpees',              sets:4, reps:'15',     rest:20,  muscle:'Full Body', emoji:'💥', tip:'Explode up on jump' },
-      { name:'Jump Squats',          sets:4, reps:'20',     rest:20,  muscle:'Legs',      emoji:'⬆️', tip:'Land softly, absorb impact' },
+      { name:'Jump Squats',          sets:4, reps:'20',     rest:20,  muscle:'Legs',      emoji:'🦘', tip:'Land softly, absorb impact' },
       { name:'Mountain Climbers',    sets:4, reps:'30 sec', rest:15,  muscle:'Core',      emoji:'🏔️', tip:'Keep hips level' },
       { name:'High Knees',           sets:4, reps:'30 sec', rest:15,  muscle:'Cardio',    emoji:'🏃', tip:'Pump arms vigorously' },
       { name:'Plank to Push Up',     sets:3, reps:'12',     rest:20,  muscle:'Core/Chest',emoji:'💪', tip:'Maintain plank position' },
@@ -152,7 +152,7 @@ const WORKOUTS = [
     description:'Build a rock-solid core from every angle',
     exercises:[
       { name:'Weighted Crunches',    sets:4, reps:'20',     rest:30,  muscle:'Upper Abs',   emoji:'💪', tip:'Hold weight at chest' },
-      { name:'Hanging Leg Raises',   sets:4, reps:'12-15',  rest:45,  muscle:'Lower Abs',   emoji:'⬆️', tip:'Posterior pelvic tilt at top' },
+      { name:'Hanging Leg Raises',   sets:4, reps:'12-15',  rest:45,  muscle:'Lower Abs',   emoji:'🎯', tip:'Posterior pelvic tilt at top' },
       { name:'Cable Woodchop',       sets:3, reps:'15/side',rest:45,  muscle:'Obliques',    emoji:'🪓', tip:'Rotate from hips not shoulders' },
       { name:'Ab Wheel Rollout',     sets:4, reps:'10-12',  rest:60,  muscle:'Full Core',   emoji:'⚙️', tip:'Keep hips from sagging' },
       { name:'Dragon Flag',          sets:3, reps:'6-8',    rest:60,  muscle:'Full Core',   emoji:'🐉', tip:'Control the descent' },
@@ -160,11 +160,11 @@ const WORKOUTS = [
       { name:'V-Ups',                sets:4, reps:'15',     rest:30,  muscle:'Full Abs',    emoji:'✌️', tip:'Touch toes at top' },
       { name:'Side Plank',           sets:3, reps:'45 sec', rest:30,  muscle:'Obliques',    emoji:'📐', tip:'Stack feet or stagger' },
       { name:'Dead Bug',             sets:3, reps:'10/side',rest:30,  muscle:'Deep Core',   emoji:'🐛', tip:'Lower back pressed to floor' },
-      { name:'L-Sit Hold',           sets:4, reps:'20 sec', rest:40,  muscle:'Core/Hip Flex',emoji:'🔡',tip:'Depress and protract scapula' },
+      { name:'L-Sit Hold',           sets:4, reps:'20 sec', rest:40,  muscle:'Core/Hip Flex',emoji:'💪',tip:'Depress and protract scapula' },
     ]
   },
   {
-    id:5, name:'Pull Day', emoji:'🎣', duration:50,
+    id:5, name:'Pull Day', emoji:'🏋️', duration:50,
     difficulty:'Intermediate', category:'Strength', equipment:'Gym',
     color:'#FFD700', glow:'rgba(255,215,0,0.3)',
     muscles:['Back','Biceps','Rear Delts','Traps'],
@@ -173,8 +173,8 @@ const WORKOUTS = [
       { name:'Deadlift',             sets:4, reps:'5',      rest:180, muscle:'Full Back',   emoji:'🏋️', tip:'Bar stays close to body' },
       { name:'Bent Over Barbell Row',sets:4, reps:'8-10',   rest:90,  muscle:'Mid Back',    emoji:'🚣', tip:'Pull to lower chest' },
       { name:'Wide Grip Pull Up',    sets:4, reps:'8-10',   rest:90,  muscle:'Lats',        emoji:'🔝', tip:'Depress shoulders before pull' },
-      { name:'Seated Cable Row',     sets:3, reps:'12',     rest:75,  muscle:'Mid Back',    emoji:'🎣', tip:'Keep chest tall throughout' },
-      { name:'Lat Pulldown',         sets:4, reps:'12-15',  rest:60,  muscle:'Lats',        emoji:'⬇️', tip:'Lean back slightly at top' },
+      { name:'Seated Cable Row',     sets:3, reps:'12',     rest:75,  muscle:'Mid Back',    emoji:'💪', tip:'Keep chest tall throughout' },
+      { name:'Lat Pulldown',         sets:4, reps:'12-15',  rest:60,  muscle:'Lats',        emoji:'💪', tip:'Lean back slightly at top' },
       { name:'Single Arm Row',       sets:3, reps:'12/arm', rest:60,  muscle:'Lats/Rhomboids',emoji:'💪',tip:'Full stretch at bottom' },
       { name:'Barbell Curl',         sets:4, reps:'10-12',  rest:60,  muscle:'Biceps',      emoji:'💪', tip:'Full supination at top' },
       { name:'Hammer Curl',          sets:3, reps:'12-15',  rest:45,  muscle:'Brachialis',  emoji:'🔨', tip:'Neutral grip throughout' },
@@ -183,7 +183,7 @@ const WORKOUTS = [
     ]
   },
   {
-    id:6, name:'Push Day', emoji:'⬆️', duration:48,
+    id:6, name:'Push Day', emoji:'💪', duration:48,
     difficulty:'Intermediate', category:'Strength', equipment:'Gym',
     color:'#22D3EE', glow:'rgba(34,211,238,0.3)',
     muscles:['Chest','Shoulders','Triceps'],
@@ -191,12 +191,12 @@ const WORKOUTS = [
     exercises:[
       { name:'Flat Barbell Press',   sets:4, reps:'6-8',   rest:120, muscle:'Chest',       emoji:'🏋️', tip:'Touch chest on each rep' },
       { name:'Dumbbell Shoulder Press',sets:4,reps:'10',   rest:90,  muscle:'Shoulders',   emoji:'💪', tip:'Control the negative' },
-      { name:'Incline DB Press',     sets:3, reps:'12',    rest:75,  muscle:'Upper Chest',  emoji:'⬆️', tip:'30-45 degree incline' },
+      { name:'Incline DB Press',     sets:3, reps:'12',    rest:75,  muscle:'Upper Chest',  emoji:'💪', tip:'30-45 degree incline' },
       { name:'Cable Lateral Raise',  sets:4, reps:'15',    rest:45,  muscle:'Side Delts',   emoji:'🦅', tip:'Consistent tension throughout' },
-      { name:'Chest Dips',           sets:3, reps:'12-15', rest:75,  muscle:'Lower Chest',  emoji:'↓', tip:'Lean forward to hit chest' },
-      { name:'Arnold Press',         sets:3, reps:'12',    rest:60,  muscle:'Full Delt',    emoji:'🎭', tip:'Full rotation on way up' },
+      { name:'Chest Dips',           sets:3, reps:'12-15', rest:75,  muscle:'Lower Chest',  emoji:'💪', tip:'Lean forward to hit chest' },
+      { name:'Arnold Press',         sets:3, reps:'12',    rest:60,  muscle:'Full Delt',    emoji:'💪', tip:'Full rotation on way up' },
       { name:'Pec Deck Fly',         sets:3, reps:'15',    rest:60,  muscle:'Chest',        emoji:'🦋', tip:'Maintain slight arm bend' },
-      { name:'Tricep Pushdown',      sets:4, reps:'15',    rest:45,  muscle:'Triceps',      emoji:'⬇️', tip:'Lock elbows at sides' },
+      { name:'Tricep Pushdown',      sets:4, reps:'15',    rest:45,  muscle:'Triceps',      emoji:'💪', tip:'Lock elbows at sides' },
       { name:'Overhead Tricep Ext',  sets:3, reps:'12',    rest:60,  muscle:'Long Head',    emoji:'💪', tip:'Full stretch overhead' },
       { name:'Diamond Push Ups',     sets:3, reps:'15',    rest:45,  muscle:'Triceps',      emoji:'💎', tip:'Keep elbows close to body' },
     ]
@@ -208,11 +208,11 @@ const WORKOUTS = [
     muscles:['Full Body','Core','Stability'],
     description:'Movement patterns for real world strength',
     exercises:[
-      { name:'Goblet Squat',          sets:4, reps:'15',    rest:60,  muscle:'Quads/Core',  emoji:'🏆', tip:'Keep chest tall' },
+      { name:'Goblet Squat',          sets:4, reps:'15',    rest:60,  muscle:'Quads/Core',  emoji:'🏋️', tip:'Keep chest tall' },
       { name:'Push Up Variations',    sets:4, reps:'15',    rest:45,  muscle:'Chest/Core',  emoji:'💪', tip:'3 types: wide/narrow/archer' },
       { name:'Kettlebell Swing',      sets:4, reps:'20',    rest:45,  muscle:'Posterior',   emoji:'🔔', tip:'Hip hinge not squat' },
       { name:'TRX Row',               sets:3, reps:'15',    rest:45,  muscle:'Back',        emoji:'🎯', tip:'Body at 45 degrees' },
-      { name:'Lunge to Press',        sets:3, reps:'10/leg',rest:60,  muscle:'Full Body',   emoji:'⬆️', tip:'Stable base before press' },
+      { name:'Lunge to Press',        sets:3, reps:'10/leg',rest:60,  muscle:'Full Body',   emoji:'🦵', tip:'Stable base before press' },
       { name:'Bear Crawl',            sets:3, reps:'20m',   rest:45,  muscle:'Full Body',   emoji:'🐻', tip:'Opposite arm/leg move' },
       { name:'Single Leg Deadlift',   sets:3, reps:'10/leg',rest:60,  muscle:'Hamstrings',  emoji:'🦩', tip:'Hip hinge with balance' },
       { name:'Renegade Row',          sets:3, reps:'10/arm',rest:60,  muscle:'Back/Core',   emoji:'🚣', tip:'Minimize hip rotation' },
@@ -265,12 +265,12 @@ const WORKOUTS = [
     muscles:['Full Body','Core','Relative Strength'],
     description:'Master bodyweight skills and progressions',
     exercises:[
-      { name:'Muscle Up',            sets:5, reps:'3-5',    rest:180, muscle:'Full Body',   emoji:'⬆️', tip:'False grip for rings version' },
+      { name:'Muscle Up',            sets:5, reps:'3-5',    rest:180, muscle:'Full Body',   emoji:'🤸', tip:'False grip for rings version' },
       { name:'Front Lever',          sets:5, reps:'5-10 sec',rest:120,muscle:'Back/Core',   emoji:'↔️', tip:'Start with tuck progression' },
       { name:'Back Lever',           sets:5, reps:'5-10 sec',rest:120,muscle:'Shoulders',   emoji:'↔️', tip:'German hang first' },
       { name:'Planche Leans',        sets:5, reps:'10 sec', rest:90,  muscle:'Shoulders',   emoji:'✈️', tip:'Protract and lean forward' },
       { name:'Handstand Push Up',    sets:4, reps:'5-8',    rest:120, muscle:'Shoulders',   emoji:'🙃', tip:'Kick up to wall first' },
-      { name:'Pistol Squat',         sets:4, reps:'5/leg',  rest:75,  muscle:'Quads',       emoji:'🔫', tip:'Heel elevated progression' },
+      { name:'Pistol Squat',         sets:4, reps:'5/leg',  rest:75,  muscle:'Quads',       emoji:'🦵', tip:'Heel elevated progression' },
       { name:'One Arm Push Up',      sets:3, reps:'5/arm',  rest:90,  muscle:'Chest',       emoji:'☝️', tip:'Wide foot stance to start' },
       { name:'Human Flag',           sets:5, reps:'5 sec',  rest:120, muscle:'Core/Lats',   emoji:'🚩', tip:'Push bottom arm, pull top' },
       { name:'Dragon Flag',          sets:4, reps:'5-8',    rest:90,  muscle:'Full Core',   emoji:'🐉', tip:'Control every inch down' },
@@ -288,11 +288,11 @@ const WORKOUTS = [
       { name:'Plyometric Box Jump',   sets:5, reps:'8',      rest:60,  muscle:'Explosive',  emoji:'📦', tip:'Absorb landing quietly' },
       { name:'Lateral Shuffle',       sets:4, reps:'10m x3', rest:45,  muscle:'Agility',    emoji:'↔️', tip:'Stay low throughout' },
       { name:'Cone Drills',           sets:4, reps:'30 sec', rest:45,  muscle:'Agility',    emoji:'🔶', tip:'Sharp cuts on toes' },
-      { name:'Depth Jumps',           sets:4, reps:'6',      rest:90,  muscle:'Reactive',   emoji:'⬇️', tip:'Minimum ground contact' },
+      { name:'Depth Jumps',           sets:4, reps:'6',      rest:90,  muscle:'Reactive',   emoji:'🦘', tip:'Minimum ground contact' },
       { name:'Bounding',              sets:4, reps:'30m',    rest:60,  muscle:'Explosive',  emoji:'🦘', tip:'Maximum distance per bound' },
-      { name:'T-Drill',               sets:5, reps:'full',   rest:60,  muscle:'Agility',    emoji:'🅃', tip:'Touch each cone properly' },
+      { name:'T-Drill',               sets:5, reps:'full',   rest:60,  muscle:'Agility',    emoji:'🎯', tip:'Touch each cone properly' },
       { name:'Reaction Drills',       sets:4, reps:'30 sec', rest:30,  muscle:'Neural',     emoji:'⚡', tip:'Respond to visual cues' },
-      { name:'Broad Jump',            sets:4, reps:'8',      rest:60,  muscle:'Explosive',  emoji:'⬆️', tip:'Swing arms for momentum' },
+      { name:'Broad Jump',            sets:4, reps:'8',      rest:60,  muscle:'Explosive',  emoji:'🦘', tip:'Swing arms for momentum' },
       { name:'Ladder Drills',         sets:5, reps:'full',   rest:45,  muscle:'Coordination',emoji:'🪜',tip:'High cadence not high steps' },
     ]
   },
@@ -309,7 +309,7 @@ const WORKOUTS = [
       { name:'Jump Rope',             sets:5, reps:'3 min',  rest:45,  muscle:'Cardio',     emoji:'🪢', tip:'Double unders for intensity' },
       { name:'Defensive Slips',       sets:4, reps:'30 sec', rest:20,  muscle:'Core/Neck',  emoji:'👀', tip:'Slip and roll combinations' },
       { name:'Teep Kick Drills',      sets:4, reps:'20/leg', rest:30,  muscle:'Hips/Core',  emoji:'🦵', tip:'Extend hip at impact' },
-      { name:'Sprawl Drills',         sets:4, reps:'10',     rest:30,  muscle:'Full Body',  emoji:'⬇️', tip:'Explosive hip sprawl back' },
+      { name:'Sprawl Drills',         sets:4, reps:'10',     rest:30,  muscle:'Full Body',  emoji:'💪', tip:'Explosive hip sprawl back' },
       { name:'Clinch Work',           sets:3, reps:'2 min',  rest:45,  muscle:'Core/Arms',  emoji:'🤼', tip:'Control head position' },
       { name:'Pad Work',              sets:4, reps:'2 min',  rest:45,  muscle:'Full Body',  emoji:'🎯', tip:'Sharp snappy shots' },
       { name:'Conditioning Circuit',  sets:3, reps:'3 min',  rest:60,  muscle:'Full Body',  emoji:'⚡', tip:'Max effort each round' },
@@ -1093,6 +1093,18 @@ export default function WorkoutPage() {
                 animate={{ opacity:1, y:0 }}
                 exit={{ opacity:0, y:-20 }}
               >
+                {/* Turn 15: real photo header for the workout library —
+                    the existing /images/workout-hero.jpg (already used on the
+                    dashboard), instead of emoji as the page imagery. */}
+                <div style={{ position:'relative', height:'168px', borderRadius:'20px', overflow:'hidden', marginBottom:'16px' }}>
+                  <img src="/images/workout-hero.jpg" alt="Athlete training with resistance band"
+                    style={{ width:'100%', height:'100%', objectFit:'cover', objectPosition:'center 30%' }} />
+                  <div style={{ position:'absolute', inset:0, background:'linear-gradient(90deg, rgba(20,17,16,0.72), rgba(20,17,16,0.15))', display:'flex', flexDirection:'column', justifyContent:'flex-end', padding:'18px 20px' }}>
+                    <div style={{ color:'#fff', fontFamily:"'Clash Display',sans-serif", fontSize:'1.5rem', fontWeight:700 }}>Workout Library</div>
+                    <div style={{ color:'rgba(255,255,255,0.85)', fontSize:'0.82rem' }}>{WORKOUTS.length} programs · strength, cardio, core &amp; mobility</div>
+                  </div>
+                </div>
+
                 {/* Search */}
                 <div style={{ position:'relative', marginBottom:'16px' }}>
                   <span style={{ position:'absolute', left:'16px', top:'50%', transform:'translateY(-50%)', fontSize:'1rem' }}>🔍</span>

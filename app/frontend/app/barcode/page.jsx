@@ -185,7 +185,7 @@ export default function BarcodeScanner() {
                 {/* Scan frame overlay */}
                 <div style={{
                   position: 'absolute', inset: '20%',
-                  border: '2px dashed #15B2CF', borderRadius: '12px',
+                  border: '2px dashed var(--accent)', borderRadius: '12px',
                   pointerEvents: 'none',
                   boxShadow: '0 0 0 9999px rgba(0,0,0,0.35)'
                 }} />
@@ -226,7 +226,7 @@ export default function BarcodeScanner() {
                     onClick={startCamera}
                     style={{
                       padding: '12px 24px',
-                      background: 'linear-gradient(135deg,#15B2CF,#4FD3ED)',
+                      background: 'linear-gradient(135deg,var(--accent),var(--accent-glow))',
                       border: 'none', borderRadius: '12px',
                       color: '#000', fontWeight: 700, cursor: 'pointer',
                       fontSize: '0.9rem', fontFamily: "'Satoshi',sans-serif"
@@ -253,7 +253,7 @@ export default function BarcodeScanner() {
                     padding: '12px 20px', flexShrink: 0,
                     background: 'rgba(21, 178, 207,0.12)',
                     border: '1px solid rgba(21, 178, 207,0.35)',
-                    borderRadius: '12px', color: '#15B2CF',
+                    borderRadius: '12px', color: 'var(--accent)',
                     fontWeight: 700, cursor: 'pointer', fontSize: '0.9rem',
                     opacity: code ? 1 : 0.5
                   }}>
@@ -325,7 +325,7 @@ export default function BarcodeScanner() {
               <div style={{ flex: 1, minWidth: '200px' }}>
                 <div style={{
                   display: 'inline-block', fontSize: '0.72rem', fontWeight: 700,
-                  color: '#15B2CF', background: 'rgba(21, 178, 207,0.1)',
+                  color: 'var(--accent)', background: 'rgba(21, 178, 207,0.1)',
                   border: '1px solid rgba(21, 178, 207,0.3)',
                   borderRadius: '99px', padding: '3px 12px', marginBottom: '8px'
                 }}>
@@ -356,10 +356,10 @@ export default function BarcodeScanner() {
               gap: '12px', marginBottom: '20px'
             }}>
               {[
-                { label: 'Calories', val: product.calories, unit: 'kcal', color: '#FF6B5E' },
-                { label: 'Protein', val: product.protein, unit: 'g', color: '#15B2CF' },
-                { label: 'Carbs', val: product.carbs, unit: 'g', color: '#FFB020' },
-                { label: 'Fat', val: product.fat, unit: 'g', color: '#7B61FF' },
+                { label: 'Calories', val: product.calories, unit: 'kcal', color: 'var(--pop-coral)' },
+                { label: 'Protein', val: product.protein, unit: 'g', color: 'var(--accent)' },
+                { label: 'Carbs', val: product.carbs, unit: 'g', color: 'var(--pop-amber)' },
+                { label: 'Fat', val: product.fat, unit: 'g', color: 'var(--pop-violet)' },
               ].map(m => (
                 <div key={m.label} style={{
                   background: 'var(--border)', borderRadius: '12px',
@@ -406,7 +406,7 @@ export default function BarcodeScanner() {
                     style={{
                       padding: '10px 20px', background: 'rgba(21, 178, 207,0.12)',
                       border: '1px solid rgba(21, 178, 207,0.35)', borderRadius: '10px',
-                      color: '#15B2CF', fontSize: '0.85rem', fontWeight: 700,
+                      color: 'var(--accent)', fontSize: '0.85rem', fontWeight: 700,
                       textDecoration: 'none'
                     }}>
                     View Meal Log →
@@ -426,7 +426,7 @@ export default function BarcodeScanner() {
                         padding: '8px 18px', borderRadius: '99px',
                         border: mealType === t ? 'none' : '1px solid var(--border)',
                         background: mealType === t
-                          ? 'linear-gradient(135deg,#15B2CF,#4FD3ED)'
+                          ? 'linear-gradient(135deg,var(--accent),var(--accent-glow))'
                           : 'var(--bg-card)',
                         color: mealType === t ? '#000' : 'var(--text-muted)',
                         fontWeight: mealType === t ? 700 : 400,
@@ -445,7 +445,7 @@ export default function BarcodeScanner() {
                     disabled={logging}
                     style={{
                       flex: 1, padding: '14px',
-                      background: 'linear-gradient(135deg,#15B2CF,#4FD3ED)',
+                      background: 'linear-gradient(135deg,var(--accent),var(--accent-glow))',
                       border: 'none', borderRadius: '14px',
                       color: '#000', fontWeight: 800, cursor: 'pointer',
                       fontSize: '0.95rem', fontFamily: "'Clash Display',sans-serif",

@@ -82,7 +82,7 @@ export default function CertificatesPage() {
                 onClick={() => setFilter(cat)}
                 className={`px-4 py-2 rounded-lg border transition-all whitespace-nowrap capitalize ${
                   filter === cat
-                    ? 'bg-gradient-to-r from-[#FF6B5E] via-[#FFB020] to-[#7B61FF] text-white border-transparent'
+                    ? 'bg-gradient-to-r from-[var(--pop-coral)] via-[var(--pop-amber)] to-[var(--pop-violet)] text-white border-transparent'
                     : 'border-white/20 text-gray-300 hover:border-white/40'
                 }`}
               >
@@ -126,10 +126,10 @@ export default function CertificatesPage() {
                       <span
                         className={`font-semibold ${
                           cert.difficulty === 'Beginner'
-                            ? 'text-[#B5E5F2]'
+                            ? 'text-[var(--accent-soft)]'
                             : cert.difficulty === 'Intermediate'
-                              ? 'text-[#7B61FF]'
-                              : 'text-[#FF6B5E]'
+                              ? 'text-[var(--pop-violet)]'
+                              : 'text-[var(--pop-coral)]'
                         }`}
                       >
                         {cert.difficulty}

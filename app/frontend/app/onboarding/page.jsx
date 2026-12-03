@@ -44,10 +44,10 @@ export default function OnboardingPage() {
   }
 
   const getBMIStatus = (bmi) => {
-    if (bmi < 18.5) return { label: 'Underweight', color: '#4FD3ED' }
-    if (bmi < 25) return { label: 'Normal', color: '#9DCE2C' }
+    if (bmi < 18.5) return { label: 'Underweight', color: 'var(--accent-glow)' }
+    if (bmi < 25) return { label: 'Normal', color: 'var(--pop-lime)' }
     if (bmi < 30) return { label: 'Overweight', color: '#FFD700' }
-    return { label: 'Obese', color: '#FF6B5E' }
+    return { label: 'Obese', color: 'var(--pop-coral)' }
   }
 
   const [stepError, setStepError] = useState('')
@@ -282,13 +282,13 @@ export default function OnboardingPage() {
       <div className="absolute top-0 left-0 right-0">
         <div className="h-1 bg-white/10">
           <div
-            className="h-full transition-all duration-500 bg-[linear-gradient(90deg,#FF6B5E,#FFB020,#9DCE2C,#22D3EE,#7B61FF)]"
+            className="h-full transition-all duration-500 bg-[linear-gradient(90deg,var(--pop-coral),var(--pop-amber),var(--pop-lime),var(--pop-cyan),var(--pop-violet))]"
             style={{ width: `${(currentStep / 6) * 100}%` }}
           />
         </div>
         <div className="flex justify-center gap-2 mt-4">
           {[1, 2, 3, 4, 5, 6].map((step) => {
-            const sc = ['#FF6B5E', '#FFB020', '#9DCE2C', '#22D3EE', '#7B61FF'][step - 1]
+            const sc = ['var(--pop-coral)', 'var(--pop-amber)', 'var(--pop-lime)', 'var(--pop-cyan)', 'var(--pop-violet)'][step - 1]
             return (
             <div
               key={step}
@@ -347,7 +347,7 @@ export default function OnboardingPage() {
                         key={gender}
                         onClick={() => updateFormData('gender', gender)}
                         className={`px-4 py-2 rounded-lg transition-all ${formData.gender === gender
-                          ? 'bg-gradient-to-r from-[#7B61FF] to-[#FF6B5E] text-white'
+                          ? 'bg-gradient-to-r from-[var(--pop-violet)] to-[var(--pop-coral)] text-white'
                           : 'glass text-[var(--text-primary)]'
                           }`}
                       >
@@ -452,7 +452,7 @@ export default function OnboardingPage() {
                       key={goal.id}
                       onClick={() => updateFormData('goal', goal.id)}
                       className={`glass p-4 text-left transition-all ${formData.goal === goal.id
-                        ? 'border-2 border-[#7B61FF] shadow-[0_0_20px_rgba(123,97,255,0.35)]'
+                        ? 'border-2 border-[var(--pop-violet)] shadow-[0_0_20px_rgba(123,97,255,0.35)]'
                         : 'border border-white/10'
                         }`}
                     >
@@ -492,7 +492,7 @@ export default function OnboardingPage() {
                       key={diet.id}
                       onClick={() => updateFormData('diet', diet.id)}
                       className={`px-4 py-2 rounded-full transition-all ${formData.diet === diet.id
-                        ? 'bg-gradient-to-r from-[#7B61FF] to-[#FF6B5E] text-white'
+                        ? 'bg-gradient-to-r from-[var(--pop-violet)] to-[var(--pop-coral)] text-white'
                         : 'glass text-[var(--text-primary)]'
                         }`}
                     >
@@ -526,7 +526,7 @@ export default function OnboardingPage() {
                       key={level.id}
                       onClick={() => updateFormData('activity', level.id)}
                       className={`w-full glass p-4 text-left transition-all flex items-center gap-4 ${formData.activity === level.id
-                        ? 'border-2 border-[#7B61FF] shadow-[0_0_20px_rgba(123,97,255,0.35)]'
+                        ? 'border-2 border-[var(--pop-violet)] shadow-[0_0_20px_rgba(123,97,255,0.35)]'
                         : 'border border-white/10'
                         }`}
                     >
@@ -547,10 +547,10 @@ export default function OnboardingPage() {
                       {previewTargets.diet === 'keto' ? ' · Keto split: carbs capped at 40 g/day, fat fills the rest.' : ''}
                     </div>
                     {previewTargets.warnings.map((w, i) => (
-                      <div key={i} className="text-xs mt-2" style={{ color: '#FFB020' }}>⚠️ {w}</div>
+                      <div key={i} className="text-xs mt-2" style={{ color: 'var(--pop-amber)' }}>⚠️ {w}</div>
                     ))}
                     {previewTargets.safetyGate.active && previewTargets.safetyGate.reasons.map((r) => (
-                      <div key={r.code} className="text-xs mt-1" style={{ color: '#FFB020' }}>⚕️ {r.text}</div>
+                      <div key={r.code} className="text-xs mt-1" style={{ color: 'var(--pop-amber)' }}>⚕️ {r.text}</div>
                     ))}
                   </div>
                 )}
@@ -603,7 +603,7 @@ export default function OnboardingPage() {
                             key={p}
                             onClick={() => updateFormData('pace', String(p))}
                             className={`px-4 py-2 rounded-full transition-all ${formData.pace === String(p)
-                              ? 'bg-gradient-to-r from-[#7B61FF] to-[#FF6B5E] text-white'
+                              ? 'bg-gradient-to-r from-[var(--pop-violet)] to-[var(--pop-coral)] text-white'
                               : 'glass text-[var(--text-primary)]'
                               }`}
                           >
@@ -637,10 +637,10 @@ export default function OnboardingPage() {
                       TDEE ~{planTargets.tdee.toLocaleString('en-GB')} kcal/day (Mifflin-St Jeor) · {planTargets.carbGoal}g carbs · {planTargets.fatGoal}g fat
                     </div>
                     {planTargets.warnings.map((w, i) => (
-                      <div key={i} className="text-xs mt-2" style={{ color: '#FFB020' }}>⚠️ {w}</div>
+                      <div key={i} className="text-xs mt-2" style={{ color: 'var(--pop-amber)' }}>⚠️ {w}</div>
                     ))}
                     {planTargets.safetyGate.active && planTargets.safetyGate.reasons.map((r) => (
-                      <div key={r.code} className="text-xs mt-1" style={{ color: '#FFB020' }}>⚕️ {r.text}</div>
+                      <div key={r.code} className="text-xs mt-1" style={{ color: 'var(--pop-amber)' }}>⚕️ {r.text}</div>
                     ))}
                   </div>
                 )}

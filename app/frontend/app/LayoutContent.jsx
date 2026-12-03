@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import AppSidebar from '../components/shared/AppSidebar'
+import MobileBottomNav from '../components/shared/MobileBottomNav'
 import Navbar from '../components/shared/Navbar'
 import PageWrapper from '../components/shared/PageWrapper'
 import OnboardingGuard from '../components/shared/OnboardingGuard'
@@ -48,6 +49,9 @@ export default function LayoutContent({ children }) {
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapsed}
       />
+      {/* Turn 15: one-tap core destinations on mobile (≤768px). Hidden on
+          desktop by CSS; the sidebar remains the desktop nav. */}
+      <MobileBottomNav />
       <PageWrapper collapsed={sidebarCollapsed}>
         {children}
       </PageWrapper>

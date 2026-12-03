@@ -534,17 +534,20 @@ export default function Dashboard() {
             <span style={iconTile('rgba(255, 107, 94,0.16)', '#FF6B5E')}><Flame size={19} /></span>
             <span style={cardTitle}>Calories</span>
           </div>
-          <div style={{ height: '52px', marginBottom: '8px' }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={weekChart} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
-                <YAxis hide domain={[0, Math.max(goalCals || 0, ...weekChart.map(d => d.cal || 0), 1)]} />
-                <Bar dataKey="cal" radius={[4, 4, 4, 4]}>
-                  {weekChart.map((d, i) => (
-                    <Cell key={i} fill={i === weekChart.length - 1 ? '#FF6B5E' : 'rgba(255, 107, 94,0.35)'} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          {/* Turn 15: was a 7-bar mini chart (solid rectangles). Now a real
+              progress ring — calories eaten vs goal — matching the Day Score
+              ring in the next card. */}
+          <div style={{ height: '52px', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <svg width="52" height="52" viewBox="0 0 72 72" role="img" aria-label={`Calories ${cals} of ${goalCals || 0} goal`}>
+              <circle cx="36" cy="36" r="30" fill="none" stroke="var(--track)" strokeWidth="8" />
+              <motion.circle cx="36" cy="36" r="30" fill="none" stroke="#FF6B5E" strokeWidth="8" strokeLinecap="round"
+                transform="rotate(-90 36 36)"
+                initial={{ strokeDasharray: `0 ${ringC}` }}
+                animate={{ strokeDasharray: `${Math.min(1, goalCals ? cals / goalCals : 0) * ringC} ${ringC}` }}
+                transition={{ duration: 1.6, ease: 'easeOut' }} />
+              <text x="36" y="41" textAnchor="middle" fill="var(--text-primary)" fontSize="15" fontWeight="700"
+                fontFamily="'Clash Display',sans-serif">{goalCals ? `${Math.round((cals / goalCals) * 100)}%` : '–'}</text>
+            </svg>
           </div>
           <div style={{ fontSize: '1.45rem', fontWeight: 700, color: '#FF6B5E', fontFamily: "'Clash Display',sans-serif", fontVariantNumeric: 'tabular-nums' }}>
             <CountUp end={cals} duration={1.2} separator="," /> <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)', fontFamily: "'Satoshi',sans-serif" }}>Kcal</span>
@@ -591,18 +594,21 @@ export default function Dashboard() {
             <span style={iconTile('rgba(91, 91, 214,0.15)', '#5B5BD6')}><Moon size={19} /></span>
             <span style={cardTitle}>Sleep</span>
           </div>
-          <div style={{ height: '52px', marginBottom: '8px' }}>
+          {/* Turn 15: was a 7-bar mini chart (solid rectangles). Now a real
+              progress ring — last night's sleep vs an 8 h target — matching
+              the Day Score ring. Empty state kept for "No sleep logged". */}
+          <div style={{ height: '52px', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {last7Nights.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={last7Nights.map(l => ({ h: l.hours }))} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
-                  <YAxis hide domain={[0, 10]} />
-                  <Bar dataKey="h" radius={[4, 4, 4, 4]}>
-                    {last7Nights.map((l, i) => (
-                      <Cell key={i} fill={i === last7Nights.length - 1 ? '#5B5BD6' : 'rgba(91, 91, 214,0.35)'} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+              <svg width="52" height="52" viewBox="0 0 72 72" role="img" aria-label={`Sleep ${lastNight ? lastNight.hours.toFixed(1) : '–'} hours of 8 hour target`}>
+                <circle cx="36" cy="36" r="30" fill="none" stroke="var(--track)" strokeWidth="8" />
+                <motion.circle cx="36" cy="36" r="30" fill="none" stroke="#5B5BD6" strokeWidth="8" strokeLinecap="round"
+                  transform="rotate(-90 36 36)"
+                  initial={{ strokeDasharray: `0 ${ringC}` }}
+                  animate={{ strokeDasharray: `${Math.min(1, lastNight ? lastNight.hours / 8 : 0) * ringC} ${ringC}` }}
+                  transition={{ duration: 1.6, ease: 'easeOut' }} />
+                <text x="36" y="41" textAnchor="middle" fill="var(--text-primary)" fontSize="15" fontWeight="700"
+                  fontFamily="'Clash Display',sans-serif">{lastNight ? `${Math.round((lastNight.hours / 8) * 100)}%` : '–'}</text>
+              </svg>
             ) : (
               <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
                 color: 'var(--text-muted)', fontSize: '0.72rem' }}>No sleep logged</div>
@@ -720,7 +726,7 @@ export default function Dashboard() {
                     </defs>
                     <XAxis dataKey="day" tickLine={false} axisLine={false}
                       tick={{ fill: 'var(--text-muted)', fontSize: 11, fontFamily: "'Satoshi',sans-serif" }} dy={6} />
-                    <YAxis tickLine={false} axisLine={false} width={44} domain={[0, 'dataMax']}
+                    <YAxis tickLine={false} axisLine={false} width={44} domain={[0, 'dataMax']} tickCount={5} allowDecimals={false}
                       tick={{ fill: 'var(--text-muted)', fontSize: 10, fontFamily: "'Satoshi',sans-serif" }}
                       tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v} />
                     <Tooltip

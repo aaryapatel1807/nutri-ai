@@ -24,7 +24,7 @@ export default function ChatWindow() {
             <div
               className={`max-w-xs px-4 py-2 rounded-lg ${
                 message.sender === 'user'
-                  ? 'bg-[#7B61FF] text-white'
+                  ? 'bg-[var(--pop-violet)] text-white'
                   : 'bg-gray-100 text-gray-800'
               }`}
             >
@@ -42,11 +42,11 @@ export default function ChatWindow() {
             onChange={(e) => setInput(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
             placeholder="Ask about nutrition..."
-            className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7B61FF]"
+            className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--pop-violet)]"
           />
           <button
             onClick={sendMessage}
-            className="bg-[#7B61FF] hover:bg-[#6A4FFF] text-white px-4 py-2 rounded-lg transition-colors"
+            className="bg-[var(--pop-violet)] hover:bg-[#6A4FFF] text-white px-4 py-2 rounded-lg transition-colors"
           >
             Send
           </button>

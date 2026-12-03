@@ -206,7 +206,7 @@ export default function MuscleBodyMap() {
               style={{
                 border: 'none', cursor: 'pointer', borderRadius: '99px', padding: '6px 18px',
                 fontSize: '0.8rem', fontWeight: 700, textTransform: 'capitalize',
-                background: view === v ? 'linear-gradient(135deg,#B5E04A,#9DCE2C)' : 'transparent',
+                background: view === v ? 'linear-gradient(135deg,#B5E04A,var(--pop-lime))' : 'transparent',
                 color: view === v ? '#fff' : 'var(--text-muted)',
                 boxShadow: view === v ? '0 2px 10px rgba(21, 178, 207,0.4)' : 'none',
               }}>
@@ -256,7 +256,7 @@ export default function MuscleBodyMap() {
               background: 'rgba(21, 178, 207,0.08)', border: '1px solid rgba(21, 178, 207,0.22)',
               borderRadius: '14px', padding: '12px 14px', fontSize: '0.85rem', color: 'var(--text-faint)', lineHeight: 1.55,
             }}>
-              <strong style={{ color: '#0D7F9B' }}>💡 Form cue — </strong>{active.cue}
+              <strong style={{ color: 'var(--accent-deep)' }}>💡 Form cue — </strong>{active.cue}
             </div>
           </motion.div>
         </AnimatePresence>

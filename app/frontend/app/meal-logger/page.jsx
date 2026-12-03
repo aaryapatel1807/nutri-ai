@@ -280,7 +280,7 @@ export default function MealLogger() {
             }}
           >{fav ? '⭐' : '☆'}</button>
           <div style={{ textAlign: 'right' }}>
-            <div style={{ color: '#FF6B5E', fontWeight: 700 }}>{food.kcal}</div>
+            <div style={{ color: 'var(--pop-coral)', fontWeight: 700 }}>{food.kcal}</div>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>kcal</div>
           </div>
         </div>
@@ -335,9 +335,9 @@ export default function MealLogger() {
               title={listening ? 'Listening…' : 'Log by voice'}
               style={{
                 background: listening ? 'rgba(255, 107, 94,0.25)' : 'rgba(255, 107, 94,0.1)',
-                border: listening ? '1px solid #FF6B5E' : '1px solid rgba(255, 107, 94,0.3)',
+                border: listening ? '1px solid var(--pop-coral)' : '1px solid rgba(255, 107, 94,0.3)',
                 borderRadius: '12px', padding: '10px 18px',
-                color: '#FF6B5E', cursor: 'pointer',
+                color: 'var(--pop-coral)', cursor: 'pointer',
                 fontSize: '0.85rem', fontWeight: 600,
                 display: 'flex', alignItems: 'center', gap: '8px'
               }}>
@@ -355,7 +355,7 @@ export default function MealLogger() {
                 background: 'rgba(255, 107, 94,0.1)',
                 border: '1px solid rgba(255, 107, 94,0.3)',
                 borderRadius: '12px', padding: '10px 18px',
-                color: '#FF6B5E', cursor: 'pointer',
+                color: 'var(--pop-coral)', cursor: 'pointer',
                 fontSize: '0.85rem', fontWeight: 600,
                 display: 'flex', alignItems: 'center', gap: '8px'
               }}>
@@ -366,7 +366,7 @@ export default function MealLogger() {
               whileTap={{ scale: 0.95 }}
               onClick={() => setShowSearch(true)}
               style={{
-                background: 'linear-gradient(135deg,#FF6B5E,#FFB020)',
+                background: 'linear-gradient(135deg,var(--pop-coral),var(--pop-amber))',
                 border: 'none', borderRadius: '12px',
                 padding: '10px 18px', color: '#000',
                 cursor: 'pointer', fontSize: '0.85rem',
@@ -387,13 +387,13 @@ export default function MealLogger() {
               marginBottom: '16px', padding: '10px 16px',
               background: 'rgba(255,107,94,0.08)',
               border: '1px solid rgba(255,107,94,0.3)',
-              borderRadius: '12px', color: '#E14E42', fontSize: '0.85rem',
+              borderRadius: '12px', color: 'var(--pop-coral-deep)', fontSize: '0.85rem',
               display: 'flex', justifyContent: 'space-between', alignItems: 'center'
             }}>
             <span>{voiceError}</span>
             <button
               onClick={() => setVoiceError('')}
-              style={{ background: 'none', border: 'none', color: '#E14E42', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
+              style={{ background: 'none', border: 'none', color: 'var(--pop-coral-deep)', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
           </motion.div>
         )}
 
@@ -412,16 +412,16 @@ export default function MealLogger() {
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: '4px' }}>
                 Total Today
               </div>
-              <div style={{ fontFamily: "'Clash Display',sans-serif", fontSize: '2.5rem', fontWeight: 700, color: '#FF6B5E' }}>
+              <div style={{ fontFamily: "'Clash Display',sans-serif", fontSize: '2.5rem', fontWeight: 700, color: 'var(--pop-coral)' }}>
                 {totals.calories}
                 <span style={{ fontSize: '1rem', color: 'var(--text-muted)', fontWeight: 400 }}> / {goalCalories ? `${goalCalories} kcal` : 'no goal yet'}</span>
               </div>
             </div>
             <div style={{ display: 'flex', gap: '24px' }}>
               {[
-                { label: 'Protein', val: totals.protein, color: '#15B2CF', unit: 'g' },
-                { label: 'Carbs', val: totals.carbs, color: '#FFB020', unit: 'g' },
-                { label: 'Fat', val: totals.fat, color: '#7B61FF', unit: 'g' },
+                { label: 'Protein', val: totals.protein, color: 'var(--accent)', unit: 'g' },
+                { label: 'Carbs', val: totals.carbs, color: 'var(--pop-amber)', unit: 'g' },
+                { label: 'Fat', val: totals.fat, color: 'var(--pop-violet)', unit: 'g' },
               ].map(m => (
                 <div key={m.label} style={{ textAlign: 'center' }}>
                   <div style={{ color: m.color, fontFamily: "'Clash Display',sans-serif", fontSize: '1.5rem', fontWeight: 700 }}>
@@ -435,7 +435,7 @@ export default function MealLogger() {
             <div style={{ flex: 1, minWidth: '200px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
                 <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Daily Goal</span>
-                <span style={{ color: '#FF6B5E', fontSize: '0.8rem', fontWeight: 600 }}>
+                <span style={{ color: 'var(--pop-coral)', fontSize: '0.8rem', fontWeight: 600 }}>
                   {goalCalories ? `${Math.round((totals.calories / goalCalories) * 100)}%` : '—'}
                 </span>
               </div>
@@ -446,7 +446,7 @@ export default function MealLogger() {
                   transition={{ duration: 1 }}
                   style={{
                     height: '100%',
-                    background: 'linear-gradient(90deg,#FF6B5E,#FFB020)',
+                    background: 'linear-gradient(90deg,var(--pop-coral),var(--pop-amber))',
                     borderRadius: '99px',
                     boxShadow: '0 0 10px rgba(255, 107, 94,0.4)'
                   }}
@@ -458,10 +458,10 @@ export default function MealLogger() {
 
         {logError && (
           <div style={{ background:'rgba(255,107,94,0.08)', border:'1px solid rgba(255,107,94,0.35)', borderRadius:'12px',
-            padding:'10px 14px', marginBottom:'16px', color:'#E14E42', fontSize:'0.85rem',
+            padding:'10px 14px', marginBottom:'16px', color:'var(--pop-coral-deep)', fontSize:'0.85rem',
             display:'flex', justifyContent:'space-between', gap:'12px', alignItems:'center' }} role="alert">
             <span>{logError}</span>
-            <button onClick={() => setLogError('')} style={{ background:'none', border:'none', color:'#E14E42', cursor:'pointer', fontSize:'1rem', flexShrink:0 }}>✕</button>
+            <button onClick={() => setLogError('')} style={{ background:'none', border:'none', color:'var(--pop-coral-deep)', cursor:'pointer', fontSize:'1rem', flexShrink:0 }}>✕</button>
           </div>
         )}
 
@@ -490,7 +490,7 @@ export default function MealLogger() {
                   borderRadius: '99px',
                   border: active ? 'none' : '1px solid var(--border)',
                   background: active
-                    ? 'linear-gradient(135deg,#FF6B5E,#FFB020)'
+                    ? 'linear-gradient(135deg,var(--pop-coral),var(--pop-amber))'
                     : 'var(--bg-card)',
                   color: active ? '#000' : 'var(--text-muted)',
                   fontWeight: active ? 700 : 400,
@@ -504,7 +504,7 @@ export default function MealLogger() {
                   <span style={{
                     background: active ? 'var(--shadow-color)' : 'rgba(255, 107, 94,0.2)',
                     borderRadius: '99px', padding: '1px 8px',
-                    fontSize: '0.75rem', color: active ? '#000' : '#FF6B5E'
+                    fontSize: '0.75rem', color: active ? '#000' : 'var(--pop-coral)'
                   }}>{count}</span>
                 )}
               </motion.button>
@@ -540,7 +540,7 @@ export default function MealLogger() {
                       background: 'rgba(255, 107, 94,0.1)',
                       border: '1px solid rgba(255, 107, 94,0.2)',
                       borderRadius: '8px', padding: '4px 10px',
-                      color: '#FF6B5E', cursor: 'pointer',
+                      color: 'var(--pop-coral)', cursor: 'pointer',
                       fontSize: '0.78rem', fontWeight: 600
                     }}>+ Add</motion.button>
                 </div>
@@ -587,13 +587,13 @@ export default function MealLogger() {
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
                               P:{item.protein}g · C:{item.carbs}g · F:{item.fat}g
                               {macrosUnknownIds.has(item.id) && (
-                                <span style={{ marginLeft:'6px', color:'#FFB020', fontWeight:600 }}>· macros unknown</span>
+                                <span style={{ marginLeft:'6px', color:'var(--pop-amber)', fontWeight:600 }}>· macros unknown</span>
                               )}
                             </div>
                           </div>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <span style={{ color: '#FF6B5E', fontWeight: 700, fontSize: '0.9rem' }}>
+                          <span style={{ color: 'var(--pop-coral)', fontWeight: 700, fontSize: '0.9rem' }}>
                             {item.calories}
                           </span>
                           <button
@@ -668,7 +668,7 @@ export default function MealLogger() {
                     style={{
                       padding: '0 14px', borderRadius: '12px', cursor: 'pointer', fontSize: '1.1rem',
                       background: favOnly ? 'rgba(255,176,32,0.15)' : 'var(--border)',
-                      border: favOnly ? '1px solid #FFB020' : '1px solid var(--border)',
+                      border: favOnly ? '1px solid var(--pop-amber)' : '1px solid var(--border)',
                     }}
                   >⭐</button>
                 </div>
@@ -679,7 +679,7 @@ export default function MealLogger() {
                     width: '100%', padding: '10px',
                     background: 'rgba(123,97,255,0.1)',
                     border: '1px dashed rgba(123,97,255,0.3)',
-                    borderRadius: '12px', color: '#7B61FF',
+                    borderRadius: '12px', color: 'var(--pop-violet)',
                     cursor: 'pointer', marginBottom: '16px',
                     fontSize: '0.85rem', fontWeight: 600
                   }}>
@@ -711,8 +711,8 @@ export default function MealLogger() {
                             flex: 1, padding: '10px 0', borderRadius: '12px', cursor: 'pointer',
                             fontWeight: 700, fontSize: '0.9rem',
                             background: portion === p.factor ? 'rgba(255,107,94,0.15)' : 'var(--border)',
-                            border: portion === p.factor ? '1px solid #FF6B5E' : '1px solid var(--border)',
-                            color: portion === p.factor ? '#FF6B5E' : 'var(--text-primary)',
+                            border: portion === p.factor ? '1px solid var(--pop-coral)' : '1px solid var(--border)',
+                            color: portion === p.factor ? 'var(--pop-coral)' : 'var(--text-primary)',
                           }}
                         >{p.label}</button>
                       ))}
@@ -738,7 +738,7 @@ export default function MealLogger() {
                       onClick={() => { addFood(scaleFood(portionFood, portion)) }}
                       style={{
                         width: '100%', padding: '13px', borderRadius: '14px', border: 'none',
-                        background: 'linear-gradient(135deg, #FF6B5E, #FF8E53)', color: '#fff',
+                        background: 'linear-gradient(135deg, var(--pop-coral), #FF8E53)', color: '#fff',
                         fontWeight: 700, fontSize: '0.95rem', cursor: 'pointer',
                       }}
                     >Log {portion}× to {activeMeal}</button>
@@ -819,13 +819,13 @@ export default function MealLogger() {
                   </div>
                 ))}
                 {customError && (
-                  <div style={{ color: '#E14E42', fontSize: '0.8rem', marginTop: '4px' }}>{customError}</div>
+                  <div style={{ color: 'var(--pop-coral-deep)', fontSize: '0.8rem', marginTop: '4px' }}>{customError}</div>
                 )}
                 <button
                   onClick={addCustom}
                   style={{
                     width: '100%', padding: '12px', marginTop: '8px',
-                    background: 'linear-gradient(135deg,#FF6B5E,#FFB020)',
+                    background: 'linear-gradient(135deg,var(--pop-coral),var(--pop-amber))',
                     border: 'none', borderRadius: '12px',
                     color: '#000', fontWeight: 700, cursor: 'pointer',
                     fontSize: '0.95rem', fontFamily: "'Satoshi',sans-serif"
@@ -865,7 +865,7 @@ export default function MealLogger() {
                 <div 
                   onClick={() => !isScanning && document.getElementById('food-input').click()}
                   style={{
-                    border: isScanning ? '2px solid #FF6B5E' : '2px dashed rgba(255, 107, 94,0.3)',
+                    border: isScanning ? '2px solid var(--pop-coral)' : '2px dashed rgba(255, 107, 94,0.3)',
                     borderRadius: '16px', padding: '40px',
                     marginBottom: '20px', cursor: isScanning ? 'wait' : 'pointer',
                     background: 'rgba(255, 107, 94,0.03)',
@@ -951,11 +951,11 @@ export default function MealLogger() {
                   <div style={{ fontSize: '2rem', marginBottom: '8px' }}>
                     {isScanning ? '🔍' : '🤖'}
                   </div>
-                  <div style={{ color: '#FF6B5E', fontSize: '0.9rem', fontWeight: 600 }}>
+                  <div style={{ color: 'var(--pop-coral)', fontSize: '0.9rem', fontWeight: 600 }}>
                     {isScanning ? 'AI is analyzing...' : 'Click to Upload Photo'}
                   </div>
                   {scanError && (
-                    <div style={{ color: '#E14E42', fontSize: '0.8rem', marginTop: '8px' }}>
+                    <div style={{ color: 'var(--pop-coral-deep)', fontSize: '0.8rem', marginTop: '8px' }}>
                       {scanError}
                     </div>
                   )}

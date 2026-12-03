@@ -610,7 +610,14 @@ export default function AICoach() {
                         )}
                         <div style={{
                           fontSize:'0.65rem',
-                          color: msg.role==='user' ? 'var(--shadow-color)' : '#4B5563',
+                          /* Turn 15: the user timestamp used var(--shadow-color)
+                             — a near-transparent brown, effectively invisible.
+                             User bubbles sit on a saturated persona gradient, so
+                             their timestamp is translucent black; assistant
+                             bubbles sit on var(--border), so theirs uses the
+                             passing muted token (light 6.13:1, dark 7.45:1).
+                             The old assistant colour #4B5563 failed in dark mode. */
+                          color: msg.role==='user' ? 'rgba(0,0,0,0.65)' : 'var(--text-muted)',
                           marginTop:'6px', textAlign: msg.role==='user' ? 'right' : 'left'
                         }}>
                           {new Date(msg.timestamp).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}

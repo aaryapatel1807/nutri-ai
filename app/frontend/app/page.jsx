@@ -14,19 +14,18 @@ import Wordmark from '../components/shared/Wordmark'
    Reduced-motion: static composed states, no scroll-driven animation.
    ═══════════════════════════════════════════════════════════════════ */
 
-const AMBER = '#FF6B5E'
-const AMBER_DEEP = '#FFB020'
+/* Turn 15: the landing's coral accents now resolve through the shared token
+   --pop-coral (globals.css) via color-mix, and CTAs already used
+   --brand-gradient, so landing and app can never drift apart again.
+   Surfaces stay literal on purpose: the landing is dark-first and its
+   charcoal (#141210 ≈ app dark surface) is the same value as the app's. */
 const CHARCOAL = '#141210'
-const CHARCOAL_2 = '#1A1714'
-const PAPER = '#F5F1E8'
-const INK = '#1C1917'
 const CREAM = '#F5EFE4'
-const MUTED = '#A8A29E'
-const HAIRLINE = 'rgba(255,107,94,0.12)'
+const HAIRLINE = 'color-mix(in srgb, var(--pop-coral) 12%, transparent)' // tint of --pop-coral
 
 const LANDING_CSS = `
 .nl-root { background:${CHARCOAL}; color:${CREAM}; font-family:'Satoshi',sans-serif; overflow-x:clip; }
-.nl-root ::selection { background:rgba(255,107,94,.35); color:#141210; }
+.nl-root ::selection { background:color-mix(in srgb, var(--pop-coral) 35%, transparent); color:#141210; }
 .nl-campaign { font-family:'Clash Display',sans-serif; font-weight:700; text-transform:uppercase; line-height:.92; letter-spacing:-.015em; }
 .nl-squeeze { display:inline-block; transform:scaleX(.84); transform-origin:left center; }
 @media (max-width:768px){ .nl-squeeze { transform-origin:center; } }
@@ -34,13 +33,13 @@ const LANDING_CSS = `
 .nl-kicker { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.14em; }
 .nl-hairline { border:1px solid ${HAIRLINE}; }
 .nl-hairline-t { border-top:1px solid ${HAIRLINE}; }
-.nl-cta { background:var(--brand-gradient); color:#FFFFFF; font-weight:800; border:none; border-radius:14px; cursor:pointer; transition:transform .15s ease, box-shadow .2s ease; box-shadow:0 0 0 rgba(255,107,94,0); white-space:nowrap; }
-.nl-cta:hover { box-shadow:0 0 32px rgba(255,107,94,.35); }
+.nl-cta { background:var(--brand-gradient); color:#FFFFFF; font-weight:800; border:none; border-radius:14px; cursor:pointer; transition:transform .15s ease, box-shadow .2s ease; box-shadow:0 0 0 color-mix(in srgb, var(--pop-coral) 0%, transparent); white-space:nowrap; }
+.nl-cta:hover { box-shadow:0 0 32px color-mix(in srgb, var(--pop-coral) 35%, transparent); }
 .nl-cta:active { transform:scale(.97); }
 .nl-cta:disabled { opacity:.6; cursor:wait; }
 .nl-input { width:100%; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:13px 16px; color:${CREAM}; font-size:.95rem; outline:none; box-sizing:border-box; transition:border-color .15s ease; }
 .nl-input::placeholder { color:#6B6560; }
-.nl-input:focus { border-color:rgba(255,107,94,.55); }
+.nl-input:focus { border-color:color-mix(in srgb, var(--pop-coral) 55%, transparent); }
 .nl-input:disabled { opacity:.6; }
 .nl-glass { background:linear-gradient(160deg, rgba(34,29,24,.94), rgba(24,20,17,.9)); backdrop-filter:blur(14px) saturate(1.25); -webkit-backdrop-filter:blur(14px) saturate(1.25); border:1px solid rgba(255,255,255,.16); box-shadow:inset 0 1px 0 rgba(255,255,255,.09), 0 18px 44px rgba(20,14,10,.38); }
 @keyframes nl-scan { 0%{top:8%} 50%{top:88%} 100%{top:8%} }
@@ -74,8 +73,8 @@ const LANDING_CSS = `
   --auth-input-color:#FFF7ED;
   --auth-input-icon:#8A847E;
   --auth-input-placeholder:#6B6560;
-  --auth-input-focus-border:rgba(255,107,94,.55);
-  --auth-input-focus-ring:0 0 0 4px rgba(255,107,94,.15);
+  --auth-input-focus-border:color-mix(in srgb, var(--pop-coral) 55%, transparent);
+  --auth-input-focus-ring:0 0 0 4px color-mix(in srgb, var(--pop-coral) 15%, transparent);
   --auth-input-focus-bg:rgba(255,255,255,.09);
   --auth-btn-shadow:0 8px 28px rgba(255,95,109,.35), inset 0 1px 0 rgba(255,255,255,.25);
   --auth-link:#FF7A45;
@@ -202,8 +201,8 @@ html[data-theme="dark"] .nl-auth {
   --auth-input-color:#FFF7ED;
   --auth-input-icon:#8A847E;
   --auth-input-placeholder:#6B6560;
-  --auth-input-focus-border:rgba(255,107,94,.55);
-  --auth-input-focus-ring:0 0 0 4px rgba(255,107,94,.15);
+  --auth-input-focus-border:color-mix(in srgb, var(--pop-coral) 55%, transparent);
+  --auth-input-focus-ring:0 0 0 4px color-mix(in srgb, var(--pop-coral) 15%, transparent);
   --auth-input-focus-bg:rgba(255,255,255,.09);
   --auth-btn-shadow:0 8px 28px rgba(255,95,109,.35), inset 0 1px 0 rgba(255,255,255,.25);
   --auth-link:#FF7A45;
@@ -706,7 +705,7 @@ function LandingHow() {
       <h2 className="nl-campaign" style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', margin: '0 0 28px' }}>How it works</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
         {steps.map(st => (
-          <div key={st.n} style={{ borderTop: '2px solid rgba(255,107,94,0.4)', paddingTop: 16 }}>
+          <div key={st.n} style={{ borderTop: '2px solid color-mix(in srgb, var(--pop-coral) 40%, transparent)', paddingTop: 16 }}>
             <div style={{ fontFamily: "'Clash Display',sans-serif", fontSize: '2rem', fontWeight: 800, color: '#FF8A3C' }}>{st.n}</div>
             <div style={{ fontWeight: 800, fontSize: '1.05rem', margin: '8px 0 6px' }}>{st.title}</div>
             <div style={{ color: '#A8A29E', fontSize: '0.92rem', lineHeight: 1.6 }}>{st.text}</div>
@@ -738,7 +737,7 @@ function LandingPricing() {
 
 function LandingFooter() {
   return (
-    <footer style={{ borderTop: '1px solid rgba(255,107,94,0.12)', padding: '32px 4vw 40px', maxWidth: 1200, margin: '0 auto', display: 'flex', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', alignItems: 'center' }}>
+    <footer style={{ borderTop: '1px solid color-mix(in srgb, var(--pop-coral) 12%, transparent)', padding: '32px 4vw 40px', maxWidth: 1200, margin: '0 auto', display: 'flex', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', alignItems: 'center' }}>
       <div>
         <Wordmark size={28} color="#F5EFE4" />
         <div style={{ color: '#A8A29E', fontSize: '0.85rem', marginTop: 4 }}>Track nutrition. Predict health. Get fit with AI.</div>

@@ -22,7 +22,7 @@ export default function NotFound() {
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
           <Link href="/" style={{
             display: 'inline-flex', alignItems: 'center', padding: '13px 28px',
-            borderRadius: 14, background: 'linear-gradient(135deg,#FF6B5E,#FFB020)',
+            borderRadius: 14, background: 'linear-gradient(135deg,var(--pop-coral),var(--pop-amber))',
             color: '#fff', fontWeight: 800, textDecoration: 'none', fontSize: '0.95rem',
           }}>
             Back to sign-in

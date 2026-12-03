@@ -16,7 +16,7 @@ export default function RouteError({ error, reset }) {
           <button
             onClick={() => reset()}
             style={{ padding:'12px 28px', borderRadius:'99px', border:'none', cursor:'pointer',
-              background:'linear-gradient(135deg,#FF6B5E,#FFB020)', color:'#fff', fontWeight:700, fontSize:'0.9rem' }}
+              background:'linear-gradient(135deg,var(--pop-coral),var(--pop-amber))', color:'#fff', fontWeight:700, fontSize:'0.9rem' }}
           >Try Again</button>
           <button
             onClick={() => { window.location.href = '/dashboard' }}

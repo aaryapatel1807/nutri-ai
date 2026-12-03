@@ -1381,7 +1381,7 @@ export default function MealPlanPage() {
                 }}
               >
                 <div style={{ height:'4px', background:`linear-gradient(90deg,${selectedPlan.color},${selectedPlan.color}60,transparent)`, borderRadius:'32px 32px 0 0' }}/>
-                <div style={{ padding:'36px' }}>
+                <div style={{ padding:'clamp(20px, 4vw, 36px)' }}>{/* Turn 15: was a fixed 36px — on a 360px phone the modal content + padding could exceed the viewport width; the modal already had maxHeight calc(100dvh - 40px) + overflowY auto, so it never exceeded viewport height. */}
 
                   {/* Header */}
                   <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'28px' }}>
@@ -1458,7 +1458,11 @@ export default function MealPlanPage() {
                       }}
                     >
                       <span style={{ color:selectedPlan.color, fontSize:'0.78rem', fontWeight:700, minWidth:'60px' }}>{meal.time}</span>
-                      <span style={{ fontSize:'1.4rem' }}>{meal.emoji}</span>
+                      {/* Turn 15: real photo when the dish has one (existing repo
+                          asset); the food emoji remains the fallback. */}
+                      {meal.photo
+                        ? <img src={meal.photo} alt={meal.name} style={{ width:'40px', height:'40px', borderRadius:'10px', objectFit:'cover', flexShrink:0 }} />
+                        : <span style={{ fontSize:'1.4rem' }}>{meal.emoji}</span>}
                       <div style={{ flex:1 }}>
                         <div style={{ color:'var(--text-primary)', fontSize:'0.9rem', fontWeight:600 }}>{meal.name}</div>
                         <div style={{ color:'var(--text-muted)', fontSize:'0.75rem' }}>{meal.type} · Prep {meal.prep} min</div>

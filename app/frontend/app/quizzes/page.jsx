@@ -83,7 +83,7 @@ export default function QuizzesPage() {
                   {/* Meta */}
                   <div className="flex items-center justify-between text-sm">
                     <div className="flex gap-3">
-                      <span className="px-2 py-1 bg-[#FFB020]/15 text-[#D97706] rounded text-xs">
+                      <span className="px-2 py-1 bg-[var(--pop-amber)]/15 text-[#D97706] rounded text-xs">
                         {quiz.difficulty}
                       </span>
                       <span className="text-gray-500">{quiz.questions} Qs</span>
@@ -101,7 +101,7 @@ export default function QuizzesPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4 }}
-            className="mt-12 p-8 rounded-xl border border-[#FF6B5E]/30 bg-[#FF6B5E]/10 backdrop-blur-sm text-center"
+            className="mt-12 p-8 rounded-xl border border-[var(--pop-coral)]/30 bg-[var(--pop-coral)]/10 backdrop-blur-sm text-center"
           >
             <p className="text-gray-300 mb-4">🎯 Quizzes with real questions, scoring and XP rewards are on the way — nothing here is scored or completed yet.</p>
           </motion.div>

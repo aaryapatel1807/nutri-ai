@@ -40,7 +40,7 @@ function VerifyEmailInner() {
               <div style={{ fontSize: '3rem', marginBottom: 12 }}>✅</div>
               <h2 className="font-display text-2xl text-[var(--text-primary)] mb-4">Email verified</h2>
               <p className="text-[var(--text-muted)] mb-6">{message}</p>
-              <a href="/dashboard" style={{ display: 'inline-block', padding: '12px 28px', borderRadius: 99, background: 'linear-gradient(135deg,#7B61FF,#FF6B5E)', color: '#fff', fontWeight: 700, textDecoration: 'none' }}>Go to your dashboard →</a>
+              <a href="/dashboard" style={{ display: 'inline-block', padding: '12px 28px', borderRadius: 99, background: 'linear-gradient(135deg,var(--pop-violet),var(--pop-coral))', color: '#fff', fontWeight: 700, textDecoration: 'none' }}>Go to your dashboard →</a>
             </>
           )}
           {state === 'error' && (
@@ -49,7 +49,7 @@ function VerifyEmailInner() {
               <h2 className="font-display text-2xl text-[var(--text-primary)] mb-4">That link didn&apos;t work</h2>
               <p className="text-[var(--text-muted)] mb-6">{message}</p>
               <p className="text-[var(--text-muted)] text-sm mb-6">Verification links are single-use and expire after 24 hours. Sign in and request a new one from the banner on your dashboard.</p>
-              <a href="/" style={{ display: 'inline-block', padding: '12px 28px', borderRadius: 99, background: 'linear-gradient(135deg,#7B61FF,#FF6B5E)', color: '#fff', fontWeight: 700, textDecoration: 'none' }}>Back to sign in →</a>
+              <a href="/" style={{ display: 'inline-block', padding: '12px 28px', borderRadius: 99, background: 'linear-gradient(135deg,var(--pop-violet),var(--pop-coral))', color: '#fff', fontWeight: 700, textDecoration: 'none' }}>Back to sign in →</a>
             </>
           )}
           {state === 'missing' && (
@@ -57,7 +57,7 @@ function VerifyEmailInner() {
               <div style={{ fontSize: '3rem', marginBottom: 12 }}>✉️</div>
               <h2 className="font-display text-2xl text-[var(--text-primary)] mb-4">No verification link</h2>
               <p className="text-[var(--text-muted)] mb-6">This page needs the link from your verification email. Sign in and request a new one from the banner on your dashboard.</p>
-              <a href="/" style={{ display: 'inline-block', padding: '12px 28px', borderRadius: 99, background: 'linear-gradient(135deg,#7B61FF,#FF6B5E)', color: '#fff', fontWeight: 700, textDecoration: 'none' }}>Back to sign in →</a>
+              <a href="/" style={{ display: 'inline-block', padding: '12px 28px', borderRadius: 99, background: 'linear-gradient(135deg,var(--pop-violet),var(--pop-coral))', color: '#fff', fontWeight: 700, textDecoration: 'none' }}>Back to sign in →</a>
             </>
           )}
         </GlassCard>

@@ -58,14 +58,14 @@ export default function LogWeight({ defaultValue = '', onSaved, compact = false 
           disabled={saving}
           style={{
             border: 'none', borderRadius: '99px', padding: compact ? '9px 16px' : '11px 20px',
-            background: 'linear-gradient(135deg,#15B2CF,#4FD3ED)', color: '#fff',
+            background: 'linear-gradient(135deg,var(--accent),var(--accent-glow))', color: '#fff',
             fontSize: '0.85rem', fontWeight: 700, cursor: saving ? 'wait' : 'pointer',
             opacity: saving ? 0.6 : 1, whiteSpace: 'nowrap',
           }}
         >{saving ? 'Saving…' : 'Log weight'}</button>
       </div>
       {msg && (
-        <div style={{ fontSize: '0.78rem', color: msg.ok ? '#7AA81E' : '#FF6B5E' }}>{msg.text}</div>
+        <div style={{ fontSize: '0.78rem', color: msg.ok ? 'var(--pop-lime-deep)' : 'var(--pop-coral)' }}>{msg.text}</div>
       )}
     </div>
   )

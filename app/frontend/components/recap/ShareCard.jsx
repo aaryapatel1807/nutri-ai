@@ -1,8 +1,8 @@
 'use client'
 import { useRef, useState } from 'react'
 
-const AMBER = '#FFB020'
-const AMBER_DEEP = '#FF6B5E'
+const AMBER = 'var(--pop-amber)'
+const AMBER_DEEP = 'var(--pop-coral)'
 const BG_TOP = '#1A1714'
 const BG_BOT = '#100E0C'
 const PAPER = '#FAF7F2'
@@ -202,8 +202,8 @@ export default function ShareCard({ data }) {
 
   const stats = [
     { label: 'SESSIONS', val: data.sessions ?? 0, color: AMBER },
-    { label: 'KCAL BURNED', val: (data.kcal ?? 0).toLocaleString('en-GB'), color: '#FF6B5E' },
-    { label: 'ACTIVE MIN', val: data.minutes ?? 0, color: '#4FD3ED' },
+    { label: 'KCAL BURNED', val: (data.kcal ?? 0).toLocaleString('en-GB'), color: 'var(--pop-coral)' },
+    { label: 'ACTIVE MIN', val: data.minutes ?? 0, color: 'var(--accent-glow)' },
     { label: 'VOLUME', val: data.volumeKg > 0 ? `${Math.round(data.volumeKg).toLocaleString('en-GB')} kg` : '—', color: '#FFD700' },
   ]
 
@@ -286,7 +286,7 @@ export default function ShareCard({ data }) {
       <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '20px', flexWrap: 'wrap' }}>
         <button onClick={downloadPNG} disabled={busy} style={{
           padding: '12px 28px', borderRadius: '14px', border: 'none',
-          background: 'linear-gradient(135deg, #FF6B5E, #FFB020 55%, #7B61FF)',
+          background: 'linear-gradient(135deg, var(--pop-coral), var(--pop-amber) 55%, var(--pop-violet))',
           color: '#000', fontWeight: 800, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem',
           boxShadow: '0 8px 28px rgba(255,107,94,0.35)', opacity: busy ? 0.6 : 1
         }}>{busy ? 'Working…' : '⬇️ Download PNG'}</button>
@@ -294,7 +294,7 @@ export default function ShareCard({ data }) {
           padding: '12px 28px', borderRadius: '14px',
           border: '1px solid rgba(255,176,32,0.4)',
           background: 'rgba(255,176,32,0.1)',
-          color: '#FFB020', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem',
+          color: 'var(--pop-amber)', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', fontSize: '0.9rem',
           opacity: busy ? 0.6 : 1
         }}>{busy ? 'Working…' : '📤 Share'}</button>
       </div>

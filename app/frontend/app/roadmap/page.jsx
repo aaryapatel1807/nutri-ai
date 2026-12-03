@@ -7,7 +7,7 @@ export default function RoadmapPage() {
     {
       quarter: 'Q2 2026',
       status: 'In Progress',
-      color: 'from-[#FF6B5E] to-[#FFB020]',
+      color: 'from-[var(--pop-coral)] to-[var(--pop-amber)]',
       items: [
         '✓ User authentication & profiles',
         '✓ Meal logging and tracking',
@@ -29,7 +29,7 @@ export default function RoadmapPage() {
     {
       quarter: 'Q4 2026',
       status: 'Planned',
-      color: 'from-[#22D3EE] to-[#7B61FF]',
+      color: 'from-[var(--pop-cyan)] to-[var(--pop-violet)]',
       items: [
         'AI meal plan generator',
         'Personalized supplement recommendations',
@@ -140,14 +140,14 @@ export default function RoadmapPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.6 }}
-            className="p-8 rounded-xl border border-[#FF6B5E]/30 bg-[#FF6B5E]/10 backdrop-blur-sm text-center"
+            className="p-8 rounded-xl border border-[var(--pop-coral)]/30 bg-[var(--pop-coral)]/10 backdrop-blur-sm text-center"
           >
             <h3 className="text-2xl font-bold text-[var(--text-primary)] mb-2">📬 Stay Updated</h3>
             <p className="text-gray-300 mb-6">There&apos;s no newsletter signup yet — email us and we&apos;ll let you know when new features launch.</p>
             <div className="flex justify-center">
               <a
                 href="mailto:careers@nutriai.com?subject=Keep%20me%20posted%20on%20NutriAI%20updates"
-                className="px-6 py-3 bg-gradient-to-r from-[#FF6B5E] via-[#FFB020] to-[#7B61FF] text-white rounded-lg font-semibold hover:opacity-90 transition-all"
+                className="px-6 py-3 bg-gradient-to-r from-[var(--pop-coral)] via-[var(--pop-amber)] to-[var(--pop-violet)] text-white rounded-lg font-semibold hover:opacity-90 transition-all"
               >
                 Email us to stay updated
               </a>
