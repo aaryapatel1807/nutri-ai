@@ -6,6 +6,8 @@ import NeonButton from '@/components/shared/NeonButton'
 import GlassCard from '@/components/shared/GlassCard'
 import { staggerContainer, fadeInUp } from '@/lib/animations'
 import { auth } from '@/lib/api'
+import { weight as weightApi } from '@/lib/api'
+import { computeTargets } from '@/lib/nutrition'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 
 export default function OnboardingPage() {
@@ -94,16 +96,41 @@ export default function OnboardingPage() {
       // from the age the user just gave, so the dashboard can show their age
       // instead of a blank. (Exact day is unknown — Jan 1 of the birth year.)
       const birthYear = new Date().getFullYear() - Number(formData.age)
+      const activityLevel = ACTIVITY_MAP[formData.activity] || formData.activity
+      const fitnessGoal = GOAL_MAP[formData.goal] || formData.goal
+      // Personalised goals from the same math the coach uses (Mifflin-St Jeor
+      // x activity, -500 fat loss / +250 muscle gain, 2 g/kg protein). Without
+      // this, every new user kept the flat 2000 kcal / 150 g default while
+      // the coach quietly computed a different target.
+      const targets = computeTargets({
+        gender: formData.gender,
+        age: Number(formData.age),
+        heightCm: Number(formData.height),
+        weightKg: Number(formData.weight),
+        activityLevel,
+        fitnessGoal,
+      })
       await auth.updateProfile({
         name: formData.name.trim(),
         gender: formData.gender,
         dob: `${birthYear}-01-01`,
         height: Number(formData.height),
         weight: Number(formData.weight),
-        fitnessGoal: GOAL_MAP[formData.goal] || formData.goal,
+        fitnessGoal,
         dietType: DIET_MAP[formData.diet] || formData.diet,
-        activityLevel: ACTIVITY_MAP[formData.activity] || formData.activity,
+        activityLevel,
+        ...(targets ? {
+          calorieGoal: targets.calorieGoal,
+          proteinGoal: targets.proteinGoal,
+          carbGoal: targets.carbGoal,
+          fatGoal: targets.fatGoal,
+          targetWeight: targets.targetWeight,
+        } : {}),
       })
+      // Seed the first weigh-in so the weight trend chart and the coach's
+      // learned TDEE have a starting point. Best-effort: onboarding must
+      // not fail if this one call does.
+      try { await weightApi.log(Number(formData.weight)) } catch {}
       // Redirect ONLY after the backend confirms the save.
       try {
         localStorage.setItem('nutriai_onboarded', '1')

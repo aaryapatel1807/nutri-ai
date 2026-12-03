@@ -413,7 +413,7 @@ function AuthChapter() {
     setTimeout(() => setShake(false), 600)
   }
 
-  const persist = (data) => {
+  const persist = (data, { isSignup = false } = {}) => {
     // Register may return a tokenless generic message (email-enumeration
     // guard) — show it instead of signing in.
     if (!data.token) {
@@ -423,7 +423,11 @@ function AuthChapter() {
     localStorage.setItem('nutriai_token', data.token)
     if (data.refreshToken) localStorage.setItem('nutriai_refresh', data.refreshToken)
     localStorage.setItem('nutriai_user', JSON.stringify(data.user))
-    window.location.href = '/dashboard'
+    // New accounts go to onboarding first — it collects weight/height/goal
+    // and writes personalised calorie + macro targets. The old code sent
+    // every signup straight to the dashboard, so nobody ever saw
+    // onboarding and everyone kept the flat 2000 kcal default.
+    window.location.href = isSignup ? '/onboarding' : '/dashboard'
   }
 
   const handleLogin = async (e) => {
@@ -463,7 +467,7 @@ function AuthChapter() {
     }
     try {
       const { data } = await auth.register({ name: signupForm.name, email: signupForm.email, password: signupForm.password })
-      persist(data)
+      persist(data, { isSignup: true })
     } catch (err) {
       fail(err.response?.data?.error || 'Registration failed')
     } finally {

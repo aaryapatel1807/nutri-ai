@@ -145,6 +145,20 @@ export default function Dashboard() {
         if (sleepData.status === 'fulfilled' && Array.isArray(sleepData.value)) setSleepLogs(sleepData.value)
         else errs.sleep = 'Could not load sleep logs.'
         if (meData.status === 'fulfilled' && meData.value) { setProfile(meData.value); setUser(u => ({ ...u, ...meData.value })) }
+        // Never-onboarded users must not land on a dashboard full of flat
+        // defaults: send them to onboarding once. The shared demo account
+        // is exempt (it is a tour, not a real user), as is any device that
+        // already completed onboarding.
+        if (meData.status === 'fulfilled' && meData.value) {
+          const me = meData.value
+          let onboardedLocally = false
+          try { onboardedLocally = localStorage.getItem('nutriai_onboarded') === '1' } catch {}
+          const isDemo = me.email === 'demo@nutriai.app' || me.name === 'Demo Guest'
+          if (!isDemo && !onboardedLocally && (!me.height || !me.weight || !me.fitnessGoal)) {
+            window.location.href = '/onboarding'
+            return
+          }
+        }
         if (workoutsData.status === 'fulfilled' && Array.isArray(workoutsData.value)) setRecentWorkouts(workoutsData.value.slice(0, 3))
         else errs.workouts = 'Could not load recent workouts.'
         if (weightData.status === 'fulfilled' && Array.isArray(weightData.value)) setWeightHistory(weightData.value)
