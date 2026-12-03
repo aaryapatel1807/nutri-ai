@@ -631,7 +631,7 @@ export default function Dashboard() {
                 <span style={{ width: '4px', height: '20px', borderRadius: '99px', background: 'linear-gradient(180deg,#15B2CF,#4FD3ED)' }} />
                 <span style={{ ...cardTitle, fontSize: '0.95rem', color: 'var(--text-primary)', textTransform: 'none', letterSpacing: 0 }}>Diet Plan</span>
               </div>
-              <button onClick={() => window.location.href = '/meals'}
+              <button onClick={() => window.location.href = '/meal-logger'}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)',
                   fontSize: '0.8rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
                 view all <ArrowRight size={14} />
@@ -642,7 +642,7 @@ export default function Dashboard() {
                 {todayNutrition.meals.slice(0, 3).map((meal, i) => {
                   const meta = MEAL_META[(meal.mealType || '').toLowerCase()] || MEAL_META.snack
                   return (
-                    <motion.div key={i} whileHover={{ y: -4 }} onClick={() => window.location.href = '/meals'}
+                    <motion.div key={i} whileHover={{ y: -4 }} onClick={() => window.location.href = '/meal-logger'}
                       style={{ borderRadius: '18px', overflow: 'hidden', cursor: 'pointer',
                         background: 'var(--card-solid)', border: '1px solid var(--border)',
                         boxShadow: '0 6px 20px var(--shadow-color)' }}>

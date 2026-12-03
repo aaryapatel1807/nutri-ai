@@ -7,7 +7,7 @@ import {
   Map as MapIcon, Briefcase, User as UserIcon, LogOut, ChevronsLeft,
 } from 'lucide-react'
 import { UserProfileSidebar } from '@/components/ui/menu'
-import api from '@/lib/api'
+import api, { auth } from '@/lib/api'
 import useIsMobile from '@/lib/useIsMobile'
 
 const LEVELS = [
@@ -96,10 +96,15 @@ export default function AppSidebar({ mobileOpen = false, onNavigate = () => {}, 
   ].map(item => ({ ...item, isActive: pathname === item.href }))
 
   const handleLogout = () => {
-    localStorage.removeItem('nutriai_token')
-    localStorage.removeItem('nutriai_user')
+    // auth.logout() revokes the refresh token server-side and clears ALL
+    // auth storage (access + refresh tokens, cached user, chat caches).
+    // The old code only removed two keys and pushed to '/login', which
+    // does not exist — the session survived and the user landed on a 404.
+    // The sign-in page is '/' (the app has no /login route).
+    auth.logout()
     onNavigate()
-    router.push('/login')
+    router.push('/')
+    router.refresh()
   }
 
   // Desktop: collapsing slides the sidebar off to the left, freeing the full
