@@ -4,12 +4,13 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell } from 'recharts'
 import {
   Flame, Moon, Droplets, Search, Bell, ChevronDown, ChevronLeft, ChevronRight,
-  Dumbbell, Sparkles, CalendarDays, ArrowRight, ArrowUpRight, Zap, Target, TrendingUp
+  Dumbbell, Sparkles, CalendarDays, ArrowRight, ArrowUpRight, Zap, Target, TrendingUp, Scale
 } from 'lucide-react'
 import CountUp from 'react-countup'
 import api, { getCurrentUser, getTodayNutrition, getWeeklyNutrition, getUserXP, badges } from '../../lib/api'
 import useIsMobile from '../../lib/useIsMobile'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
+import LogWeight from '@/components/shared/LogWeight'
 
 function getGreeting() {
   const hour = new Date().getHours()
@@ -65,6 +66,14 @@ export default function Dashboard() {
   const [stats, setStats] = useState(null)
   const [sleepLogs, setSleepLogs] = useState([])
   const [recentWorkouts, setRecentWorkouts] = useState([])
+  const [weightHistory, setWeightHistory] = useState([])
+  // Reload weight history (after a Log Weight save) without reloading the page.
+  const loadWeight = async () => {
+    try {
+      const res = await api.get('/api/weight/history')
+      if (Array.isArray(res.data)) setWeightHistory(res.data)
+    } catch { /* weight card keeps its last values + honest empty state */ }
+  }
   // Per-section load failures (a failed section shows its own error + retry
   // instead of silent zeros — a backend outage must never look like an empty day).
   const [sectionErrors, setSectionErrors] = useState({})
@@ -103,7 +112,7 @@ export default function Dashboard() {
         const localUser = getCurrentUser()
         if (localUser) setUser(localUser)
 
-        const [nutritionData, weekData, xpData, statsData, waterData, badgesData, sleepData, meData, workoutsData] = await Promise.allSettled([
+        const [nutritionData, weekData, xpData, statsData, waterData, badgesData, sleepData, meData, workoutsData, weightData] = await Promise.allSettled([
           getTodayNutrition(),
           getWeeklyNutrition(),
           getUserXP(),
@@ -113,6 +122,7 @@ export default function Dashboard() {
           api.get('/api/sleep?days=31').then(res => res.data),
           api.get('/api/auth/me').then(res => res.data),
           api.get('/api/workouts').then(res => res.data),
+          api.get('/api/weight/history').then(res => res.data),
         ])
 
         const errs = {}
@@ -137,6 +147,8 @@ export default function Dashboard() {
         if (meData.status === 'fulfilled' && meData.value) { setProfile(meData.value); setUser(u => ({ ...u, ...meData.value })) }
         if (workoutsData.status === 'fulfilled' && Array.isArray(workoutsData.value)) setRecentWorkouts(workoutsData.value.slice(0, 3))
         else errs.workouts = 'Could not load recent workouts.'
+        if (weightData.status === 'fulfilled' && Array.isArray(weightData.value)) setWeightHistory(weightData.value)
+        else errs.weight = 'Could not load weight history.'
         setSectionErrors(errs)
       } catch (err) {
         console.error('Dashboard data load error:', err)
@@ -186,6 +198,13 @@ export default function Dashboard() {
   const weekChart = (weeklyData || []).slice(-7).map(d => ({
     day: (d.day || '').slice(0, 3), cal: d.cal || 0, goal: d.goal || goalCals,
   }))
+  // Weight trend (real logs from /api/weight/history, oldest → newest).
+  // Empty until the user logs a weight — never a placeholder number.
+  const weightSorted = [...weightHistory].sort((a, b) => new Date(a.date) - new Date(b.date))
+  const latestWeight = weightSorted.length ? weightSorted[weightSorted.length - 1] : null
+  const prevWeight = weightSorted.length > 1 ? weightSorted[weightSorted.length - 2] : null
+  const weightDelta = latestWeight && prevWeight ? (Number(latestWeight.weight) - Number(prevWeight.weight)) : null
+  const last7Weights = weightSorted.slice(-7)
 
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -370,7 +389,7 @@ export default function Dashboard() {
       </motion.div>
 
       {/* ═══ KPI CARDS ═══ */}
-      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, 1fr)', gap: '16px', marginBottom: '16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(5, 1fr)', gap: '16px', marginBottom: '16px' }}>
 
         {/* Calories */}
         <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}
@@ -490,6 +509,49 @@ export default function Dashboard() {
               {waterError || sectionErrors.water}{' '}
               <button onClick={retryWater} style={{ background: 'none', border: 'none', color: '#06B6D4', fontWeight: 700, cursor: 'pointer', padding: 0 }}>Retry</button>
             </div>
+          )}
+        </motion.div>
+
+        {/* Weight — real trend from /api/weight/history + Log Weight */}
+        <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, delay: 0.28 }}
+          style={{ ...glass, padding: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
+            <span style={iconTile('rgba(21, 178, 207,0.15)', '#15B2CF')}><Scale size={19} /></span>
+            <span style={cardTitle}>Weight</span>
+          </div>
+          <div style={{ height: '52px', marginBottom: '8px' }}>
+            {last7Weights.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={last7Weights.map(l => ({ w: Number(l.weight) || 0 }))} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+                  <Bar dataKey="w" radius={[4, 4, 4, 4]}>
+                    {last7Weights.map((l, i) => (
+                      <Cell key={i} fill={i === last7Weights.length - 1 ? '#15B2CF' : 'rgba(21, 178, 207,0.35)'} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                color: 'var(--text-muted)', fontSize: '0.72rem' }}>No weight logged yet</div>
+            )}
+          </div>
+          <div style={{ fontSize: '1.45rem', fontWeight: 700, color: '#15B2CF', fontFamily: "'Clash Display',sans-serif", fontVariantNumeric: 'tabular-nums' }}>
+            {latestWeight ? `${Number(latestWeight.weight)} ` : '– '}
+            <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)', fontFamily: "'Satoshi',sans-serif" }}>kg</span>
+            {weightDelta !== null && (
+              <span style={{ fontSize: '0.75rem', fontWeight: 700, color: weightDelta <= 0 ? '#7AA81E' : '#FF6B5E', marginLeft: '8px' }}>
+                {weightDelta > 0 ? '+' : ''}{weightDelta.toFixed(1)} kg
+              </span>
+            )}
+          </div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px', marginBottom: '10px' }}>
+            {latestWeight
+              ? `Last logged ${new Date(latestWeight.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+              : 'Log your first weigh-in below'}
+          </div>
+          <LogWeight compact onSaved={loadWeight} />
+          {sectionErrors.weight && (
+            <div style={{ marginTop: '10px', fontSize: '0.75rem', color: '#FF6B5E' }}>{sectionErrors.weight}</div>
           )}
         </motion.div>
       </div>

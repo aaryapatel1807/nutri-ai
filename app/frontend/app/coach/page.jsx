@@ -6,6 +6,7 @@ import {
 } from 'recharts'
 import { Moon, Zap, Target, Flame, Loader2, Info, BedDouble, Star, CheckCircle2 } from 'lucide-react'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
+import LogWeight from '@/components/shared/LogWeight'
 
 // ─── Small building blocks ──────────────────────────────────────────────────
 
@@ -371,6 +372,9 @@ export default function CoachPage() {
                 {tdee?.need || 'Log your weight and meals consistently.'} Check back in 2–4 weeks and
                 this card will switch to your learned number automatically.
               </p>
+              <div style={{ marginTop: 14, maxWidth: 420 }}>
+                <LogWeight compact onSaved={() => fetchCore()} />
+              </div>
             </div>
           )}
         </Card>

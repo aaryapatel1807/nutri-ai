@@ -5,6 +5,7 @@ import useIsMobile from '../../lib/useIsMobile'
 import { useTheme } from '../../components/shared/ThemeContext'
 import api, { auth } from '../../lib/api'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
+import LogWeight from '@/components/shared/LogWeight'
 
 /* ══════════ DATA ══════════ */
 const AVATAR_STYLES = [
@@ -265,6 +266,19 @@ export default function ProfilePage() {
   const [realStats, setRealStats] = useState(null) // real counts from /api/stats
   const [weightHistory, setWeightHistory] = useState(null) // null = loading, [] = no logs
 
+  // Real weight history for the trend chart (last 10 logs, chronological).
+  // Extracted so Log Weight can refresh it after a save.
+  const loadWeightHistory = async () => {
+    try {
+      const r = await api.get('/api/weight/history')
+      const logs = Array.isArray(r.data) ? r.data : []
+      setWeightHistory(logs.slice(-10).map(l => ({
+        date: new Date(l.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+        w: l.weight,
+      })))
+    } catch { setWeightHistory([]) }
+  }
+
   // Hydrate from the real backend profile (falls back to cached identity)
   useEffect(() => {
     const applyUser = (u) => {
@@ -307,14 +321,7 @@ export default function ProfilePage() {
     // Real hero stats: XP/level + counts from the backend, never literals.
     api.get('/api/badges/xp').then(r => setXpStats(r.data)).catch(() => {})
     api.get('/api/stats').then(r => setRealStats(r.data)).catch(() => {})
-    // Real weight history for the trend chart (last 10 logs, chronological).
-    api.get('/api/weight/history').then(r => {
-      const logs = Array.isArray(r.data) ? r.data : []
-      setWeightHistory(logs.slice(-10).map(l => ({
-        date: new Date(l.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
-        w: l.weight,
-      })))
-    }).catch(() => setWeightHistory([]))
+    loadWeightHistory()
   }, [])
 
   const theme  = THEMES.find(t=>t.id===selectedTheme) || THEMES[0]
@@ -973,9 +980,12 @@ export default function ProfilePage() {
 
                 {/* Weight progress chart — real logs from /api/weight/history */}
                 <div style={{ ...card, padding:'28px' }}>
-                  <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.05rem', fontWeight:700, margin:'0 0 20px' }}>
+                  <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.05rem', fontWeight:700, margin:'0 0 16px' }}>
                     📈 Weight Trend
                   </h3>
+                  <div style={{ marginBottom:'20px' }}>
+                    <LogWeight onSaved={loadWeightHistory} />
+                  </div>
                   {weightHistory === null ? (
                     <div style={{ color:'var(--text-muted)', fontSize:'0.85rem', padding:'20px 0', textAlign:'center' }}>Loading…</div>
                   ) : weightHistory.length === 0 ? (

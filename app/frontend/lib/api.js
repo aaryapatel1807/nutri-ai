@@ -170,6 +170,18 @@ export const workouts = {
   markComplete: (id)         => api.post(`/api/workouts/${id}/complete`),
 }
 
+// ─── Weight endpoints ─────────────────────────────────────────────────────────
+// POST /api/weight exists on the backend and updates the user's current
+// weight too — but until Turn 4 no frontend code ever called it, so weight
+// history was always [] and the coach could never learn a TDEE.
+export const weight = {
+  getAll:     ()       => api.get('/api/weight'),
+  getLatest:  ()       => api.get('/api/weight/latest'),
+  getHistory: ()       => api.get('/api/weight/history'),
+  log:        (kg)     => api.post('/api/weight', { weight: kg }),
+  remove:     (id)     => api.delete(`/api/weight/${id}`),
+}
+
 // ─── Badges endpoints ─────────────────────────────────────────────────────────
 export const badges = {
   getAll:       () => api.get('/api/badges'),
