@@ -546,6 +546,9 @@ function AuthChapter() {
                 <button type="submit" disabled={loading} className="nl-cta" style={{ height: 58, width: '100%', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: '1.05rem', fontWeight: 800, color: '#FFFFFF', marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: 'linear-gradient(90deg,#FDB03C,#FF5F6D 55%,#8A63D2)', boxShadow: 'var(--auth-btn-shadow)' }}>
                   {loading ? 'Signing in…' : 'Sign In →'}
                 </button>
+                <div style={{ textAlign: 'right', marginTop: 10 }}>
+                  <a href="/forgot-password" style={{ color: 'var(--auth-link)', fontSize: '.85rem', fontWeight: 600, textDecoration: 'none' }}>Forgot password?</a>
+                </div>
               </form>
             ) : (
               <form onSubmit={handleSignup} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -636,12 +639,129 @@ function ThemeToggle() {
   )
 }
 
-/* ── Page composition: sign-in only ─────────────────────────────────── */
+/* ── Landing: hero + features + how it works + pricing + footer ─────── */
+/* The page used to be sign-in only. Everything claimed below is a real,
+   shipped feature — no invented stats, testimonials or paid tiers. */
+const FEATURES = [
+  { icon: '🍲', title: 'Log food your way', text: 'Search a 300+ Indian food database, scan a barcode, photograph your plate, or just say what you ate.' },
+  { icon: '🧠', title: 'A coach that learns you', text: 'Targets are computed from your body and goals — then relearned from your weight trend and intake, not a flat 2,000 kcal.' },
+  { icon: '⚡', title: 'Readiness, every morning', text: 'Sleep, recent training and the soreness you log combine into one honest score. Nothing is guessed.' },
+  { icon: '💬', title: 'AI chat that knows you', text: 'Ask NutriBot anything — it answers with your real weight, goal and targets, not generic numbers.' },
+  { icon: '🏋️', title: 'Training that counts', text: 'Log workouts with sets and reps, track streaks, earn badges, and see your week in a designed recap.' },
+  { icon: '👥', title: 'Better with people', text: 'Share milestones with the community, cheer others on, and keep your streak alive together.' },
+]
+
+function LandingHero() {
+  return (
+    <header style={{ position: 'relative', padding: '72px 4vw 56px', maxWidth: 1200, margin: '0 auto', textAlign: 'center' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 28 }}>
+        <span style={{ fontSize: '1.6rem' }}>🥗</span>
+        <span style={{ fontFamily: "'Clash Display',sans-serif", fontWeight: 800, fontSize: '1.25rem', letterSpacing: '0.02em' }}>NUTRIAI</span>
+      </div>
+      <p className="nl-kicker" style={{ color: '#FF8A3C', margin: '0 0 18px' }}>AI nutrition coach · Free forever</p>
+      <h1 className="nl-campaign" style={{ margin: '0 auto', fontSize: 'clamp(2.4rem, 6.5vw, 4.6rem)', maxWidth: 900 }}>
+        Eat the food you love.<br />Know what it&apos;s doing.
+      </h1>
+      <p style={{ maxWidth: 640, margin: '22px auto 0', fontSize: '1.08rem', lineHeight: 1.65, color: '#A8A29E' }}>
+        Log dal rice in seconds, get targets built for your body, and watch your coach learn from your
+        actual weight trend — not a generic chart.
+      </p>
+      <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap', marginTop: 32 }}>
+        <a href="#auth" className="nl-cta" style={{ display: 'inline-flex', alignItems: 'center', padding: '15px 32px', fontSize: '1rem', textDecoration: 'none' }}>Start free →</a>
+        <a href="#auth" style={{ display: 'inline-flex', alignItems: 'center', padding: '15px 32px', fontSize: '1rem', fontWeight: 700, color: '#F5EFE4', textDecoration: 'none', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14 }}>Try the demo — no sign-up</a>
+      </div>
+      <p style={{ marginTop: 18, fontSize: '.85rem', color: '#A8A29E' }}>Free forever · No credit card · 300+ Indian foods</p>
+    </header>
+  )
+}
+
+function LandingFeatures() {
+  return (
+    <section style={{ padding: '20px 4vw 64px', maxWidth: 1200, margin: '0 auto' }}>
+      <h2 className="nl-campaign" style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', margin: '0 0 8px' }}>Everything you need. Nothing you don&apos;t.</h2>
+      <p style={{ color: '#A8A29E', margin: '0 0 28px', fontSize: '0.98rem' }}>Every feature below is live in the app today.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+        {FEATURES.map(f => (
+          <div key={f.title} className="nl-glass" style={{ borderRadius: 20, padding: '24px' }}>
+            <div style={{ fontSize: '1.7rem', marginBottom: 12 }}>{f.icon}</div>
+            <div style={{ fontWeight: 800, fontSize: '1.05rem', marginBottom: 6 }}>{f.title}</div>
+            <div style={{ color: '#A8A29E', fontSize: '0.92rem', lineHeight: 1.6 }}>{f.text}</div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function LandingHow() {
+  const steps = [
+    { n: '1', title: 'Log honestly', text: 'Meals, workouts, sleep, water, weight — thirty seconds a day, in the way that suits you.' },
+    { n: '2', title: 'Watch it learn', text: 'Your TDEE is fitted from your weight trend and intake. The more you log, the truer it gets.' },
+    { n: '3', title: 'Adjust and keep going', text: 'Targets, readiness and forecasts move with you. Streaks and badges keep the habit alive.' },
+  ]
+  return (
+    <section style={{ padding: '0 4vw 64px', maxWidth: 1200, margin: '0 auto' }}>
+      <h2 className="nl-campaign" style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', margin: '0 0 28px' }}>How it works</h2>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
+        {steps.map(st => (
+          <div key={st.n} style={{ borderTop: '2px solid rgba(255,107,94,0.4)', paddingTop: 16 }}>
+            <div style={{ fontFamily: "'Clash Display',sans-serif", fontSize: '2rem', fontWeight: 800, color: '#FF8A3C' }}>{st.n}</div>
+            <div style={{ fontWeight: 800, fontSize: '1.05rem', margin: '8px 0 6px' }}>{st.title}</div>
+            <div style={{ color: '#A8A29E', fontSize: '0.92rem', lineHeight: 1.6 }}>{st.text}</div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function LandingPricing() {
+  return (
+    <section style={{ padding: '0 4vw 64px', maxWidth: 1200, margin: '0 auto' }}>
+      <h2 className="nl-campaign" style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', margin: '0 0 28px' }}>Pricing</h2>
+      <div className="nl-glass" style={{ borderRadius: 24, padding: '32px', maxWidth: 560 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ fontFamily: "'Clash Display',sans-serif", fontSize: '2.6rem', fontWeight: 800 }}>₹0</span>
+          <span style={{ fontWeight: 700 }}>Free — forever</span>
+        </div>
+        <p style={{ color: '#A8A29E', lineHeight: 1.65, margin: '14px 0 0' }}>
+          Every feature on this page: food logging, barcode and photo scan, AI coach and chat,
+          adaptive targets, readiness, workouts, community and recaps. No credit card, no trial
+          that turns into a bill, no paid tier.
+        </p>
+      </div>
+    </section>
+  )
+}
+
+function LandingFooter() {
+  return (
+    <footer style={{ borderTop: '1px solid rgba(255,107,94,0.12)', padding: '32px 4vw 40px', maxWidth: 1200, margin: '0 auto', display: 'flex', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div>
+        <div style={{ fontWeight: 800 }}>🥗 NUTRIAI</div>
+        <div style={{ color: '#A8A29E', fontSize: '0.85rem', marginTop: 4 }}>Track nutrition. Predict health. Get fit with AI.</div>
+      </div>
+      <nav style={{ display: 'flex', gap: 20, flexWrap: 'wrap', fontSize: '0.9rem' }}>
+        <a href="/privacy" style={{ color: '#A8A29E', textDecoration: 'none' }}>Privacy</a>
+        <a href="/terms" style={{ color: '#A8A29E', textDecoration: 'none' }}>Terms</a>
+        <a href="/help" style={{ color: '#A8A29E', textDecoration: 'none' }}>Help</a>
+        <a href="#top" style={{ color: '#A8A29E', textDecoration: 'none' }}>Back to top ↑</a>
+      </nav>
+    </footer>
+  )
+}
+
+/* ── Page composition: landing + sign-in ──────────────────────────────── */
 export default function SignInPage() {
   return (
     <div className="nl-root" id="top">
       <style>{LANDING_CSS}</style>
+      <LandingHero />
+      <LandingFeatures />
+      <LandingHow />
+      <LandingPricing />
       <AuthChapter />
+      <LandingFooter />
     </div>
   )
 }

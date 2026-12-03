@@ -402,7 +402,7 @@ router.post('/detect-food', authMiddleware, aiBurst, aiDailyQuota, uploadSingle,
             role: 'user',
             parts: [
               { inline_data: { mime_type: mimeType, data: base64Image } },
-              { text: 'Identify the food items in this image and estimate calories. Respond in JSON: { "foods": [{ "name": "", "calories": 0, "confidence": 0.0 }], "total_calories": 0 }' }
+              { text: 'Identify the food items in this image and estimate calories AND macros (protein, carbs, fat in grams) for each item from the visible portion. Respond in JSON only: { "foods": [{ "name": "", "calories": 0, "protein": 0, "carbs": 0, "fat": 0, "confidence": 0.0 }], "total_calories": 0 }' }
             ]
           }]
         })
@@ -419,7 +419,22 @@ router.post('/detect-food', authMiddleware, aiBurst, aiDailyQuota, uploadSingle,
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text || ''
     const clean = text.replace(/```json|```/g, '').trim()
     try {
-      res.json(JSON.parse(clean))
+      const parsed = JSON.parse(clean)
+      // Normalise: vision sometimes omits macros or returns strings.
+      // Missing macros stay null (unknown) — never silently 0.
+      const num = (v) => {
+        const n = Number(v)
+        return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : null
+      }
+      const foods = (Array.isArray(parsed.foods) ? parsed.foods : []).map(f => ({
+        name: String(f?.name || 'Detected Food'),
+        calories: num(f?.calories) ?? 0,
+        protein: num(f?.protein),
+        carbs: num(f?.carbs),
+        fat: num(f?.fat),
+        confidence: num(f?.confidence) ?? 0,
+      }))
+      res.json({ foods, total_calories: foods.reduce((a, f) => a + f.calories, 0) })
     } catch {
       res.json({ foods: [], total_calories: 0, raw: text })
     }

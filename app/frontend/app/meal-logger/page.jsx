@@ -110,41 +110,39 @@ export default function MealLogger() {
   }), { calories: 0, protein: 0, carbs: 0, fat: 0 })
 
   const addFood = async (food) => {
+    // foods-db uses kcal/p/c/f; backend expects calories/protein/carbs/fat
+    const mealData = {
+      name: food.name,
+      calories: Math.round(food.kcal ?? food.calories ?? 0),
+      protein: food.p ?? food.protein ?? 0,
+      carbs: food.c ?? food.carbs ?? 0,
+      fat: food.f ?? food.fat ?? 0,
+      mealType: activeMeal,
+    }
+    setLogError('')
     try {
-      // foods-db uses kcal/p/c/f; backend expects calories/protein/carbs/fat
-      const mealData = {
-        name: food.name,
-        calories: Math.round(food.kcal ?? food.calories ?? 0),
-        protein: food.p ?? food.protein ?? 0,
-        carbs: food.c ?? food.carbs ?? 0,
-        fat: food.f ?? food.fat ?? 0,
-        mealType: activeMeal,
-      }
-      addRecentFood(food.name)
-      setRecents(getRecentFoods())
       const res = await logMeal(mealData)
-      if (res && res.data) {
-        // Use the returned meal which has the database ID
+      if (res && res.data && res.data.id) {
+        // Only a confirmed save joins the list — a failed save used to be
+        // added anyway with a temp id, so the totals looked saved while the
+        // meal vanished on refresh.
+        addRecentFood(food.name)
+        setRecents(getRecentFoods())
         setLogged(prev => [...prev, res.data])
         if (food._macrosUnknown && res.data.id)
           setMacrosUnknownIds(prev => new Set(prev).add(res.data.id))
+        setShowSearch(false)
+        setSearch('')
+        return true
       } else {
-        // Fallback optimistic update
-        const tmpId = Date.now().toString()
-        setLogged(prev => [...prev, { ...mealData, id: tmpId }])
-        if (food._macrosUnknown)
-          setMacrosUnknownIds(prev => new Set(prev).add(tmpId))
+        setLogError('Could not save that meal — it was not added. Please try again.')
+        return false
       }
     } catch (err) {
       console.error('Failed to log meal to backend:', err)
-      // Optimistic update on error to keep UI functional
-      const tmpId = Date.now().toString()
-      setLogged(prev => [...prev, { ...mealData, id: tmpId }])
-      if (food._macrosUnknown)
-        setMacrosUnknownIds(prev => new Set(prev).add(tmpId))
+      setLogError(err?.response?.data?.error || 'Could not save that meal — it was not added. Check your connection and try again.')
+      return false
     }
-    setShowSearch(false)
-    setSearch('')
   }
 
   // Voice logging: speech → search text → the page's existing food-search flow.
@@ -191,13 +189,14 @@ export default function MealLogger() {
   // returns name + calories only), shown as a tag on the row.
   const [macrosUnknownIds, setMacrosUnknownIds] = useState(new Set())
   const [scanNote, setScanNote] = useState('')
-  const addCustom = () => {
+  const [logError, setLogError] = useState('')
+  const addCustom = async () => {
     if (!custom.name.trim() || !custom.calories) {
       setCustomError('Please enter a food name and calories.')
       return
     }
     setCustomError('')
-    addFood({
+    const saved = await addFood({
       name: custom.name,
       calories: parseInt(custom.calories) || 0,
       protein: parseInt(custom.protein) || 0,
@@ -205,8 +204,11 @@ export default function MealLogger() {
       fat: parseInt(custom.fat) || 0,
       emoji: '🍽️'
     })
-    setCustom({ name: '', calories: '', protein: '', carbs: '', fat: '' })
-    setShowCustom(false)
+    // Keep the user's input when the save failed so they can retry.
+    if (saved) {
+      setCustom({ name: '', calories: '', protein: '', carbs: '', fat: '' })
+      setShowCustom(false)
+    }
   }
 
   const removeFood = async (idx) => {
@@ -453,6 +455,15 @@ export default function MealLogger() {
             </div>
           </div>
         </motion.div>
+
+        {logError && (
+          <div style={{ background:'rgba(255,107,94,0.08)', border:'1px solid rgba(255,107,94,0.35)', borderRadius:'12px',
+            padding:'10px 14px', marginBottom:'16px', color:'#E14E42', fontSize:'0.85rem',
+            display:'flex', justifyContent:'space-between', gap:'12px', alignItems:'center' }} role="alert">
+            <span>{logError}</span>
+            <button onClick={() => setLogError('')} style={{ background:'none', border:'none', color:'#E14E42', cursor:'pointer', fontSize:'1rem', flexShrink:0 }}>✕</button>
+          </div>
+        )}
 
         {scanNote && (
           <div style={{ background:'rgba(255,180,0,0.08)', border:'1px solid rgba(255,180,0,0.3)', borderRadius:'12px',
@@ -879,28 +890,53 @@ export default function MealLogger() {
                         formData.append('image', file)
                         const res = await ml.detect(formData)
 
-                        // Backend returns { foods: [{ name, calories, confidence }], total_calories }
+                        // Backend returns { foods: [{ name, calories, protein, carbs, fat, confidence }] }
                         const foods = res.data?.foods || []
                         if (foods.length > 0) {
                           // Log every detected item (a plate photo often has several),
                           // highest confidence first
                           const sorted = [...foods].sort((a, b) => (b.confidence || 0) - (a.confidence || 0))
+                          let savedCount = 0
+                          const norm = (n) => String(n || '').toLowerCase().replace(/\s*\([^)]*\)\s*/g, '').trim()
                           for (const item of sorted) {
-                            await addFood({
+                            const cal = Math.round(item.calories || 0)
+                            let macros = null
+                            if (item.protein != null && item.carbs != null && item.fat != null) {
+                              macros = { protein: item.protein, carbs: item.carbs, fat: item.fat, unknown: false }
+                            } else {
+                              // Fallback: same dish in the food database,
+                              // scaled to the detected calories.
+                              const hit = searchFoods(item.name || '', 1)[0]
+                              if (hit && hit.kcal > 0 && cal > 0 &&
+                                  (norm(hit.name) === norm(item.name) ||
+                                   norm(hit.name).includes(norm(item.name)) ||
+                                   norm(item.name).includes(norm(hit.name)))) {
+                                const f = cal / hit.kcal
+                                macros = {
+                                  protein: Math.round(hit.p * f),
+                                  carbs: Math.round(hit.c * f),
+                                  fat: Math.round(hit.f * f),
+                                  unknown: false,
+                                }
+                              }
+                            }
+                            const ok = await addFood({
                               name: item.name || 'Detected Food',
-                              calories: Math.round(item.calories || 0),
-                              // Gemini vision returns name + calories only, so
-                              // macros are genuinely unknown — flag it on the
-                              // row instead of silently logging zeros.
-                              protein: 0,
-                              carbs: 0,
-                              fat: 0,
+                              calories: cal,
+                              protein: macros?.protein ?? 0,
+                              carbs: macros?.carbs ?? 0,
+                              fat: macros?.fat ?? 0,
                               emoji: '🤖',
-                              _macrosUnknown: true,
+                              _macrosUnknown: !macros,
                             })
+                            if (ok) savedCount++
                           }
                           setShowCamera(false)
-                          setScanNote('Photo items were logged with calories only — macros are unknown for AI-detected foods (tagged below).')
+                          if (savedCount === sorted.length) {
+                            setScanNote('Photo items logged. Where the AI or food database could estimate macros they are included; anything still unknown is tagged on its row.')
+                          } else if (savedCount > 0) {
+                            setScanNote(`Saved ${savedCount} of ${sorted.length} detected items — the rest could not be saved (see the error above).`)
+                          }
                         } else {
                           setScanError('Could not identify food. Please try another photo.')
                         }

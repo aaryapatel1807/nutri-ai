@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   LayoutDashboard, UtensilsCrossed, ScanBarcode, ChefHat, CalendarDays,
-  Dumbbell, Bot, Brain, Users, BarChart3, Trophy, ClipboardList, Award,
-  Map as MapIcon, Briefcase, User as UserIcon, LogOut, ChevronsLeft,
+  Dumbbell, Bot, Brain, Users, BarChart3, Trophy,
+  User as UserIcon, LogOut, ChevronsLeft,
 } from 'lucide-react'
 import { UserProfileSidebar } from '@/components/ui/menu'
 import api, { auth } from '@/lib/api'
@@ -88,10 +88,6 @@ export default function AppSidebar({ mobileOpen = false, onNavigate = () => {}, 
     { icon: icon(Users), label: 'Community', href: '/community', isSeparator: true },
     { icon: icon(BarChart3), label: 'Recap', href: '/recap', isSeparator: true },
     { icon: icon(Trophy), label: 'Achievements', href: '/achievements' },
-    { icon: icon(ClipboardList), label: 'Quizzes', href: '/quizzes' },
-    { icon: icon(Award), label: 'Certificates', href: '/certificates' },
-    { icon: icon(MapIcon), label: 'Roadmap', href: '/roadmap' },
-    { icon: icon(Briefcase), label: 'Careers', href: '/careers' },
     { icon: icon(UserIcon), label: 'Profile', href: '/profile', isSeparator: true },
   ].map(item => ({ ...item, isActive: pathname === item.href }))
 
