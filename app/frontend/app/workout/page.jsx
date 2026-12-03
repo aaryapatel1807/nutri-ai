@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { workouts as workoutsApi } from '../../lib/api'
 import { motion, AnimatePresence } from 'framer-motion'
 import confetti from 'canvas-confetti'
@@ -335,6 +335,21 @@ export default function WorkoutPage() {
   const [activeWorkout, setActiveWorkout] = useState(null)
   const [completedExercises, setCompletedExercises] = useState([])
   const [finishError, setFinishError] = useState('')
+  // In-app two-tap finish confirmation: the old code gated on
+  // window.confirm(), which headless / embedded / cloud browsers
+  // auto-dismiss (returning false) — so Finish silently did nothing,
+  // no save, no error, timer kept running. The armed state below works
+  // in every browser and always gives visible feedback.
+  const [finishArmed, setFinishArmed] = useState(false)
+  const [finishing, setFinishing] = useState(false)
+  const [finishSuccess, setFinishSuccess] = useState('')
+  const finishArmTimer = useRef(null)
+  const armFinish = () => {
+    setFinishArmed(true)
+    if (finishArmTimer.current) clearTimeout(finishArmTimer.current)
+    finishArmTimer.current = setTimeout(() => setFinishArmed(false), 5000)
+  }
+  useEffect(() => () => { if (finishArmTimer.current) clearTimeout(finishArmTimer.current) }, [])
   const [myWorkouts, setMyWorkouts] = useState([])
 
   // Real workout history for stats + heatmap
@@ -466,9 +481,15 @@ export default function WorkoutPage() {
 
   // ─── Finish workout: log it, detect PRs from working-set inputs, persist session ───
   const finishWorkout = async () => {
-    if (!activeWorkout) return
-    if (completedExercises.length === 0 && !window.confirm('Finish without completing any exercises?')) return
-    if (completedExercises.length > 0 && !window.confirm(`Finish workout? ${completedExercises.length} exercise${completedExercises.length === 1 ? '' : 's'} completed.`)) return
+    if (!activeWorkout || finishing) return
+    // First tap arms the button (5 s window); second tap actually saves.
+    // No window.confirm() — it is silently dismissed in headless / cloud
+    // browsers, which made Finish a dead end with zero feedback.
+    if (!finishArmed) { armFinish(); return }
+    setFinishArmed(false)
+    if (finishArmTimer.current) clearTimeout(finishArmTimer.current)
+    setFinishing(true)
+    setFinishError('')
 
     // PR detection: best Epley 1RM per completed exercise from the user's working-set inputs.
     // (Computed here, but only SAVED after the backend confirms — otherwise a
@@ -521,10 +542,14 @@ export default function WorkoutPage() {
       })
       loadMyWorkouts()
       setFinishError('')
+      setFinishSuccess(`✅ ${activeWorkout.name} saved — ${completedExercises.length} exercise${completedExercises.length === 1 ? '' : 's'}, ${totalVolume} kcal, ${Math.max(1, Math.round(timer / 60))} min.`)
+      setTimeout(() => setFinishSuccess(''), 8000)
       setTimerRunning(false); setActiveWorkout(null); setExInputs({})
     } catch (e) {
       console.error('Failed to log workout:', e.message)
       setFinishError('Could not save this workout — your session is kept. Check your connection and tap Finish again.')
+    } finally {
+      setFinishing(false)
     }
   }
 
@@ -553,6 +578,15 @@ export default function WorkoutPage() {
         }}/>
 
         <div style={{ position:'relative', zIndex:1 }}>
+
+          {/* Saved-workout confirmation (page-level: the active banner unmounts on finish) */}
+          {finishSuccess && (
+            <div style={{ marginBottom:'20px', padding:'14px 18px', borderRadius:'14px',
+              background:'rgba(157,206,44,0.12)', border:'1px solid rgba(157,206,44,0.45)',
+              color:'var(--text-primary)', fontSize:'0.9rem', fontWeight:600 }}>
+              {finishSuccess}
+            </div>
+          )}
 
           {/* ═══ ACTIVE WORKOUT BANNER ═══ */}
           <AnimatePresence>
@@ -626,13 +660,15 @@ export default function WorkoutPage() {
                         cursor:'pointer', fontSize:'0.85rem', fontWeight:600
                       }}>{timerRunning ? '⏸ Pause' : '▶ Resume'}</button>
 
-                      <button onClick={finishWorkout} style={{
-                        background:'rgba(255,59,48,0.1)',
+                      <button onClick={finishWorkout} disabled={finishing} style={{
+                        background: finishArmed ? 'rgba(255,59,48,0.25)' : 'rgba(255,59,48,0.1)',
                         border:'1px solid rgba(255,59,48,0.3)',
                         borderRadius:'12px', padding:'10px 18px',
-                        color:'#FF3B30', cursor:'pointer',
-                        fontSize:'0.85rem', fontWeight:600
-                      }}>✓ Finish</button>
+                        color:'#FF3B30', cursor: finishing ? 'wait' : 'pointer',
+                        fontSize:'0.85rem', fontWeight:600, opacity: finishing ? 0.6 : 1
+                      }}>{finishing ? 'Saving…' : finishArmed
+                        ? (completedExercises.length === 0 ? 'Finish with 0 done? Tap again' : `Tap again to finish (${completedExercises.length} done)`)
+                        : '✓ Finish'}</button>
                     </div>
                     {finishError && (
                       <div style={{ marginTop:'10px', fontSize:'0.8rem', color:'#FF6B5E',
