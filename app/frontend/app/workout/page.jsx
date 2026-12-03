@@ -1,10 +1,12 @@
 'use client'
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { workouts as workoutsApi } from '../../lib/api'
+import { workouts as workoutsApi, auth } from '../../lib/api'
 import { motion, AnimatePresence } from 'framer-motion'
 import confetti from 'canvas-confetti'
 import useIsMobile from '../../lib/useIsMobile'
 import { getExerciseInfo } from '../../lib/exercise-db'
+import { workoutCalories, nextWeightKg } from '../../lib/workout-energy'
+import { mifflinBmr } from '../../lib/nutrition'
 import MuscleBodyMap from '../../components/workout/MuscleBodyMap'
 import EditorialMuscleExplorer from '../../components/workout/EditorialMuscleExplorer'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
@@ -57,6 +59,16 @@ function parseReps(repStr) {
 const PR_STORAGE_KEY = 'nutriai_prs_v1'
 const SESSION_LOG_KEY = 'nutriai_session_log_v1'
 
+// Turn 13 — workout energy is MET-based now (lib/workout-energy.js):
+// kcal = MET × bodyweight × hours. The old per-exercise calories
+// (Face Pulls 18 kcal, Deadlift 72 kcal…) were invented, and the template
+// headers did not even sum to their own exercises (Powerlifting: header
+// 450 vs exercises summing 534; only Pull Day agreed). There are no
+// per-exercise calorie numbers left in this file — a session's energy is
+// one MET number for the whole workout, from the user's real bodyweight
+// (70 kg assumed and labelled when the profile has no weight) and the
+// time actually trained.
+
 function loadPRs() {
   try { return JSON.parse(localStorage.getItem(PR_STORAGE_KEY) || '{}') } catch { return {} }
 }
@@ -76,255 +88,248 @@ function appendSessionLog(entry) {
 
 const WORKOUTS = [
   {
-    id:1, name:'Upper Body Strength', emoji:'💪', duration:45, calories:320,
+    id:1, name:'Upper Body Strength', emoji:'💪', duration:45,
     difficulty:'Intermediate', category:'Strength', equipment:'Gym',
     color:'#FF6B5E', glow:'rgba(255,107,94,0.3)',
     muscles:['Chest','Shoulders','Triceps','Back'],
     description:'Build powerful upper body with compound movements',
     exercises:[
-      { name:'Barbell Bench Press',    sets:4, reps:'6-8',   rest:90,  muscle:'Chest',      emoji:'🏋️', tip:'Keep shoulder blades retracted', calories:45 },
-      { name:'Incline Dumbbell Press', sets:3, reps:'10-12', rest:75,  muscle:'Upper Chest', emoji:'💪', tip:'Control the negative', calories:35 },
-      { name:'Cable Chest Fly',        sets:3, reps:'12-15', rest:60,  muscle:'Chest',       emoji:'🦅', tip:'Squeeze at peak contraction', calories:28 },
-      { name:'Overhead Press',         sets:4, reps:'8-10',  rest:90,  muscle:'Shoulders',   emoji:'⬆️', tip:'Brace your core throughout', calories:42 },
-      { name:'Lateral Raises',         sets:4, reps:'15-20', rest:45,  muscle:'Side Delts',  emoji:'🦅', tip:'Lead with elbows not hands', calories:22 },
-      { name:'Front Raises',           sets:3, reps:'12-15', rest:45,  muscle:'Front Delts', emoji:'⬆️', tip:'Avoid swinging', calories:20 },
-      { name:'Tricep Pushdown',        sets:4, reps:'12-15', rest:60,  muscle:'Triceps',     emoji:'💥', tip:'Keep elbows pinned to sides', calories:25 },
-      { name:'Skull Crushers',         sets:3, reps:'10-12', rest:75,  muscle:'Triceps',     emoji:'💀', tip:'Lower bar to forehead slowly', calories:28 },
-      { name:'Pull Ups',               sets:3, reps:'8-10',  rest:90,  muscle:'Back',        emoji:'🔝', tip:'Full range of motion', calories:38 },
-      { name:'Face Pulls',             sets:3, reps:'15-20', rest:45,  muscle:'Rear Delts',  emoji:'🎯', tip:'External rotate at end', calories:18 },
+      { name:'Barbell Bench Press',    sets:4, reps:'6-8',   rest:90,  muscle:'Chest',      emoji:'🏋️', tip:'Keep shoulder blades retracted' },
+      { name:'Incline Dumbbell Press', sets:3, reps:'10-12', rest:75,  muscle:'Upper Chest', emoji:'💪', tip:'Control the negative' },
+      { name:'Cable Chest Fly',        sets:3, reps:'12-15', rest:60,  muscle:'Chest',       emoji:'🦅', tip:'Squeeze at peak contraction' },
+      { name:'Overhead Press',         sets:4, reps:'8-10',  rest:90,  muscle:'Shoulders',   emoji:'⬆️', tip:'Brace your core throughout' },
+      { name:'Lateral Raises',         sets:4, reps:'15-20', rest:45,  muscle:'Side Delts',  emoji:'🦅', tip:'Lead with elbows not hands' },
+      { name:'Front Raises',           sets:3, reps:'12-15', rest:45,  muscle:'Front Delts', emoji:'⬆️', tip:'Avoid swinging' },
+      { name:'Tricep Pushdown',        sets:4, reps:'12-15', rest:60,  muscle:'Triceps',     emoji:'💥', tip:'Keep elbows pinned to sides' },
+      { name:'Skull Crushers',         sets:3, reps:'10-12', rest:75,  muscle:'Triceps',     emoji:'💀', tip:'Lower bar to forehead slowly' },
+      { name:'Pull Ups',               sets:3, reps:'8-10',  rest:90,  muscle:'Back',        emoji:'🔝', tip:'Full range of motion' },
+      { name:'Face Pulls',             sets:3, reps:'15-20', rest:45,  muscle:'Rear Delts',  emoji:'🎯', tip:'External rotate at end' },
     ]
   },
   {
-    id:2, name:'Lower Body Power', emoji:'🦵', duration:55, calories:420,
+    id:2, name:'Lower Body Power', emoji:'🦵', duration:55,
     difficulty:'Advanced', category:'Strength', equipment:'Gym',
     color:'#7B61FF', glow:'rgba(123,97,255,0.3)',
     muscles:['Quads','Hamstrings','Glutes','Calves'],
     description:'Explosive lower body power and muscle building',
     exercises:[
-      { name:'Barbell Back Squat',    sets:5, reps:'5',      rest:180, muscle:'Quads',       emoji:'🏋️', tip:'Break parallel for full activation', calories:65 },
-      { name:'Romanian Deadlift',     sets:4, reps:'8-10',   rest:120, muscle:'Hamstrings',  emoji:'💪', tip:'Hinge at hips, soft knee bend', calories:55 },
-      { name:'Leg Press',             sets:4, reps:'12-15',  rest:90,  muscle:'Quads',       emoji:'🦵', tip:'Feet shoulder width apart', calories:48 },
-      { name:'Bulgarian Split Squat', sets:3, reps:'10/leg', rest:75,  muscle:'Glutes',      emoji:'🎯', tip:'Front shin stays vertical', calories:42 },
-      { name:'Leg Curl',              sets:4, reps:'12-15',  rest:60,  muscle:'Hamstrings',  emoji:'🔄', tip:'Full squeeze at top', calories:32 },
-      { name:'Leg Extension',         sets:3, reps:'15',     rest:60,  muscle:'Quads',       emoji:'⚡', tip:'Hold 1 second at extension', calories:28 },
-      { name:'Hip Thrust',            sets:4, reps:'12',     rest:75,  muscle:'Glutes',      emoji:'🍑', tip:'Drive through heels', calories:38 },
-      { name:'Walking Lunges',        sets:3, reps:'20/leg', rest:60,  muscle:'Full Legs',   emoji:'🚶', tip:'Keep torso upright', calories:45 },
-      { name:'Standing Calf Raise',   sets:5, reps:'20',     rest:45,  muscle:'Calves',      emoji:'🦶', tip:'Full stretch at bottom', calories:22 },
-      { name:'Seated Calf Raise',     sets:4, reps:'20',     rest:45,  muscle:'Soleus',      emoji:'🦶', tip:'Slow controlled reps', calories:18 },
+      { name:'Barbell Back Squat',    sets:5, reps:'5',      rest:180, muscle:'Quads',       emoji:'🏋️', tip:'Break parallel for full activation' },
+      { name:'Romanian Deadlift',     sets:4, reps:'8-10',   rest:120, muscle:'Hamstrings',  emoji:'💪', tip:'Hinge at hips, soft knee bend' },
+      { name:'Leg Press',             sets:4, reps:'12-15',  rest:90,  muscle:'Quads',       emoji:'🦵', tip:'Feet shoulder width apart' },
+      { name:'Bulgarian Split Squat', sets:3, reps:'10/leg', rest:75,  muscle:'Glutes',      emoji:'🎯', tip:'Front shin stays vertical' },
+      { name:'Leg Curl',              sets:4, reps:'12-15',  rest:60,  muscle:'Hamstrings',  emoji:'🔄', tip:'Full squeeze at top' },
+      { name:'Leg Extension',         sets:3, reps:'15',     rest:60,  muscle:'Quads',       emoji:'⚡', tip:'Hold 1 second at extension' },
+      { name:'Hip Thrust',            sets:4, reps:'12',     rest:75,  muscle:'Glutes',      emoji:'🍑', tip:'Drive through heels' },
+      { name:'Walking Lunges',        sets:3, reps:'20/leg', rest:60,  muscle:'Full Legs',   emoji:'🚶', tip:'Keep torso upright' },
+      { name:'Standing Calf Raise',   sets:5, reps:'20',     rest:45,  muscle:'Calves',      emoji:'🦶', tip:'Full stretch at bottom' },
+      { name:'Seated Calf Raise',     sets:4, reps:'20',     rest:45,  muscle:'Soleus',      emoji:'🦶', tip:'Slow controlled reps' },
     ]
   },
   {
-    id:3, name:'HIIT Cardio Blast', emoji:'🔥', duration:30, calories:480,
+    id:3, name:'HIIT Cardio Blast', emoji:'🔥', duration:30,
     difficulty:'Advanced', category:'Cardio', equipment:'None',
     color:'#FFB020', glow:'rgba(255,176,32,0.3)',
     muscles:['Full Body','Core','Cardiovascular'],
     description:'Maximum calorie burn in minimum time',
     exercises:[
-      { name:'Burpees',              sets:4, reps:'15',     rest:20,  muscle:'Full Body', emoji:'💥', tip:'Explode up on jump', calories:55 },
-      { name:'Jump Squats',          sets:4, reps:'20',     rest:20,  muscle:'Legs',      emoji:'⬆️', tip:'Land softly, absorb impact', calories:48 },
-      { name:'Mountain Climbers',    sets:4, reps:'30 sec', rest:15,  muscle:'Core',      emoji:'🏔️', tip:'Keep hips level', calories:42 },
-      { name:'High Knees',           sets:4, reps:'30 sec', rest:15,  muscle:'Cardio',    emoji:'🏃', tip:'Pump arms vigorously', calories:40 },
-      { name:'Plank to Push Up',     sets:3, reps:'12',     rest:20,  muscle:'Core/Chest',emoji:'💪', tip:'Maintain plank position', calories:35 },
-      { name:'Box Jumps',            sets:4, reps:'10',     rest:30,  muscle:'Explosive', emoji:'📦', tip:'Full hip extension at top', calories:52 },
-      { name:'Battle Rope Slams',    sets:4, reps:'20 sec', rest:20,  muscle:'Full Body', emoji:'🌊', tip:'Use whole body not just arms', calories:50 },
-      { name:'Sprint Intervals',     sets:8, reps:'20 sec', rest:10,  muscle:'Cardio',    emoji:'⚡', tip:'Maximum effort every rep', calories:60 },
-      { name:'Lateral Bounds',       sets:3, reps:'10/side',rest:20,  muscle:'Legs/Core', emoji:'↔️', tip:'Stick the landing', calories:38 },
-      { name:'Tuck Jumps',           sets:3, reps:'12',     rest:30,  muscle:'Full Body', emoji:'🦘', tip:'Pull knees to chest', calories:48 },
+      { name:'Burpees',              sets:4, reps:'15',     rest:20,  muscle:'Full Body', emoji:'💥', tip:'Explode up on jump' },
+      { name:'Jump Squats',          sets:4, reps:'20',     rest:20,  muscle:'Legs',      emoji:'⬆️', tip:'Land softly, absorb impact' },
+      { name:'Mountain Climbers',    sets:4, reps:'30 sec', rest:15,  muscle:'Core',      emoji:'🏔️', tip:'Keep hips level' },
+      { name:'High Knees',           sets:4, reps:'30 sec', rest:15,  muscle:'Cardio',    emoji:'🏃', tip:'Pump arms vigorously' },
+      { name:'Plank to Push Up',     sets:3, reps:'12',     rest:20,  muscle:'Core/Chest',emoji:'💪', tip:'Maintain plank position' },
+      { name:'Box Jumps',            sets:4, reps:'10',     rest:30,  muscle:'Explosive', emoji:'📦', tip:'Full hip extension at top' },
+      { name:'Battle Rope Slams',    sets:4, reps:'20 sec', rest:20,  muscle:'Full Body', emoji:'🌊', tip:'Use whole body not just arms' },
+      { name:'Sprint Intervals',     sets:8, reps:'20 sec', rest:10,  muscle:'Cardio',    emoji:'⚡', tip:'Maximum effort every rep' },
+      { name:'Lateral Bounds',       sets:3, reps:'10/side',rest:20,  muscle:'Legs/Core', emoji:'↔️', tip:'Stick the landing' },
+      { name:'Tuck Jumps',           sets:3, reps:'12',     rest:30,  muscle:'Full Body', emoji:'🦘', tip:'Pull knees to chest' },
     ]
   },
   {
-    id:4, name:'Core Destroyer', emoji:'🎯', duration:35, calories:220,
+    id:4, name:'Core Destroyer', emoji:'🎯', duration:35,
     difficulty:'Intermediate', category:'Core', equipment:'Minimal',
     color:'#9DCE2C', glow:'rgba(157,206,44,0.3)',
     muscles:['Rectus Abdominis','Obliques','Transverse Abs','Lower Back'],
     description:'Build a rock-solid core from every angle',
     exercises:[
-      { name:'Weighted Crunches',    sets:4, reps:'20',     rest:30,  muscle:'Upper Abs',   emoji:'💪', tip:'Hold weight at chest', calories:28 },
-      { name:'Hanging Leg Raises',   sets:4, reps:'12-15',  rest:45,  muscle:'Lower Abs',   emoji:'⬆️', tip:'Posterior pelvic tilt at top', calories:32 },
-      { name:'Cable Woodchop',       sets:3, reps:'15/side',rest:45,  muscle:'Obliques',    emoji:'🪓', tip:'Rotate from hips not shoulders', calories:25 },
-      { name:'Ab Wheel Rollout',     sets:4, reps:'10-12',  rest:60,  muscle:'Full Core',   emoji:'⚙️', tip:'Keep hips from sagging', calories:35 },
-      { name:'Dragon Flag',          sets:3, reps:'6-8',    rest:60,  muscle:'Full Core',   emoji:'🐉', tip:'Control the descent', calories:38 },
-      { name:'Pallof Press',         sets:3, reps:'12/side',rest:45,  muscle:'Anti-Rotation',emoji:'🎯',tip:'Resist rotation throughout', calories:20 },
-      { name:'V-Ups',                sets:4, reps:'15',     rest:30,  muscle:'Full Abs',    emoji:'✌️', tip:'Touch toes at top', calories:30 },
-      { name:'Side Plank',           sets:3, reps:'45 sec', rest:30,  muscle:'Obliques',    emoji:'📐', tip:'Stack feet or stagger', calories:22 },
-      { name:'Dead Bug',             sets:3, reps:'10/side',rest:30,  muscle:'Deep Core',   emoji:'🐛', tip:'Lower back pressed to floor', calories:18 },
-      { name:'L-Sit Hold',           sets:4, reps:'20 sec', rest:40,  muscle:'Core/Hip Flex',emoji:'🔡',tip:'Depress and protract scapula', calories:25 },
+      { name:'Weighted Crunches',    sets:4, reps:'20',     rest:30,  muscle:'Upper Abs',   emoji:'💪', tip:'Hold weight at chest' },
+      { name:'Hanging Leg Raises',   sets:4, reps:'12-15',  rest:45,  muscle:'Lower Abs',   emoji:'⬆️', tip:'Posterior pelvic tilt at top' },
+      { name:'Cable Woodchop',       sets:3, reps:'15/side',rest:45,  muscle:'Obliques',    emoji:'🪓', tip:'Rotate from hips not shoulders' },
+      { name:'Ab Wheel Rollout',     sets:4, reps:'10-12',  rest:60,  muscle:'Full Core',   emoji:'⚙️', tip:'Keep hips from sagging' },
+      { name:'Dragon Flag',          sets:3, reps:'6-8',    rest:60,  muscle:'Full Core',   emoji:'🐉', tip:'Control the descent' },
+      { name:'Pallof Press',         sets:3, reps:'12/side',rest:45,  muscle:'Anti-Rotation',emoji:'🎯',tip:'Resist rotation throughout' },
+      { name:'V-Ups',                sets:4, reps:'15',     rest:30,  muscle:'Full Abs',    emoji:'✌️', tip:'Touch toes at top' },
+      { name:'Side Plank',           sets:3, reps:'45 sec', rest:30,  muscle:'Obliques',    emoji:'📐', tip:'Stack feet or stagger' },
+      { name:'Dead Bug',             sets:3, reps:'10/side',rest:30,  muscle:'Deep Core',   emoji:'🐛', tip:'Lower back pressed to floor' },
+      { name:'L-Sit Hold',           sets:4, reps:'20 sec', rest:40,  muscle:'Core/Hip Flex',emoji:'🔡',tip:'Depress and protract scapula' },
     ]
   },
   {
-    id:5, name:'Pull Day', emoji:'🎣', duration:50, calories:360,
+    id:5, name:'Pull Day', emoji:'🎣', duration:50,
     difficulty:'Intermediate', category:'Strength', equipment:'Gym',
     color:'#FFD700', glow:'rgba(255,215,0,0.3)',
     muscles:['Back','Biceps','Rear Delts','Traps'],
     description:'Complete back and bicep development',
     exercises:[
-      { name:'Deadlift',             sets:4, reps:'5',      rest:180, muscle:'Full Back',   emoji:'🏋️', tip:'Bar stays close to body', calories:72 },
-      { name:'Bent Over Barbell Row',sets:4, reps:'8-10',   rest:90,  muscle:'Mid Back',    emoji:'🚣', tip:'Pull to lower chest', calories:52 },
-      { name:'Wide Grip Pull Up',    sets:4, reps:'8-10',   rest:90,  muscle:'Lats',        emoji:'🔝', tip:'Depress shoulders before pull', calories:45 },
-      { name:'Seated Cable Row',     sets:3, reps:'12',     rest:75,  muscle:'Mid Back',    emoji:'🎣', tip:'Keep chest tall throughout', calories:38 },
-      { name:'Lat Pulldown',         sets:4, reps:'12-15',  rest:60,  muscle:'Lats',        emoji:'⬇️', tip:'Lean back slightly at top', calories:35 },
-      { name:'Single Arm Row',       sets:3, reps:'12/arm', rest:60,  muscle:'Lats/Rhomboids',emoji:'💪',tip:'Full stretch at bottom', calories:30 },
-      { name:'Barbell Curl',         sets:4, reps:'10-12',  rest:60,  muscle:'Biceps',      emoji:'💪', tip:'Full supination at top', calories:28 },
-      { name:'Hammer Curl',          sets:3, reps:'12-15',  rest:45,  muscle:'Brachialis',  emoji:'🔨', tip:'Neutral grip throughout', calories:22 },
-      { name:'Reverse Curl',         sets:3, reps:'15',     rest:45,  muscle:'Brachioradialis',emoji:'🔄',tip:'Slow eccentric', calories:20 },
-      { name:'Face Pulls',           sets:4, reps:'20',     rest:45,  muscle:'Rear Delts',  emoji:'🎯', tip:'Pull to eye level', calories:18 },
+      { name:'Deadlift',             sets:4, reps:'5',      rest:180, muscle:'Full Back',   emoji:'🏋️', tip:'Bar stays close to body' },
+      { name:'Bent Over Barbell Row',sets:4, reps:'8-10',   rest:90,  muscle:'Mid Back',    emoji:'🚣', tip:'Pull to lower chest' },
+      { name:'Wide Grip Pull Up',    sets:4, reps:'8-10',   rest:90,  muscle:'Lats',        emoji:'🔝', tip:'Depress shoulders before pull' },
+      { name:'Seated Cable Row',     sets:3, reps:'12',     rest:75,  muscle:'Mid Back',    emoji:'🎣', tip:'Keep chest tall throughout' },
+      { name:'Lat Pulldown',         sets:4, reps:'12-15',  rest:60,  muscle:'Lats',        emoji:'⬇️', tip:'Lean back slightly at top' },
+      { name:'Single Arm Row',       sets:3, reps:'12/arm', rest:60,  muscle:'Lats/Rhomboids',emoji:'💪',tip:'Full stretch at bottom' },
+      { name:'Barbell Curl',         sets:4, reps:'10-12',  rest:60,  muscle:'Biceps',      emoji:'💪', tip:'Full supination at top' },
+      { name:'Hammer Curl',          sets:3, reps:'12-15',  rest:45,  muscle:'Brachialis',  emoji:'🔨', tip:'Neutral grip throughout' },
+      { name:'Reverse Curl',         sets:3, reps:'15',     rest:45,  muscle:'Brachioradialis',emoji:'🔄',tip:'Slow eccentric' },
+      { name:'Face Pulls',           sets:4, reps:'20',     rest:45,  muscle:'Rear Delts',  emoji:'🎯', tip:'Pull to eye level' },
     ]
   },
   {
-    id:6, name:'Push Day', emoji:'⬆️', duration:48, calories:340,
+    id:6, name:'Push Day', emoji:'⬆️', duration:48,
     difficulty:'Intermediate', category:'Strength', equipment:'Gym',
     color:'#22D3EE', glow:'rgba(34,211,238,0.3)',
     muscles:['Chest','Shoulders','Triceps'],
     description:'Maximum push strength and hypertrophy',
     exercises:[
-      { name:'Flat Barbell Press',   sets:4, reps:'6-8',   rest:120, muscle:'Chest',       emoji:'🏋️', tip:'Touch chest on each rep', calories:52 },
-      { name:'Dumbbell Shoulder Press',sets:4,reps:'10',   rest:90,  muscle:'Shoulders',   emoji:'💪', tip:'Control the negative', calories:45 },
-      { name:'Incline DB Press',     sets:3, reps:'12',    rest:75,  muscle:'Upper Chest',  emoji:'⬆️', tip:'30-45 degree incline', calories:38 },
-      { name:'Cable Lateral Raise',  sets:4, reps:'15',    rest:45,  muscle:'Side Delts',   emoji:'🦅', tip:'Consistent tension throughout', calories:25 },
-      { name:'Chest Dips',           sets:3, reps:'12-15', rest:75,  muscle:'Lower Chest',  emoji:'↓', tip:'Lean forward to hit chest', calories:35 },
-      { name:'Arnold Press',         sets:3, reps:'12',    rest:60,  muscle:'Full Delt',    emoji:'🎭', tip:'Full rotation on way up', calories:32 },
-      { name:'Pec Deck Fly',         sets:3, reps:'15',    rest:60,  muscle:'Chest',        emoji:'🦋', tip:'Maintain slight arm bend', calories:28 },
-      { name:'Tricep Pushdown',      sets:4, reps:'15',    rest:45,  muscle:'Triceps',      emoji:'⬇️', tip:'Lock elbows at sides', calories:22 },
-      { name:'Overhead Tricep Ext',  sets:3, reps:'12',    rest:60,  muscle:'Long Head',    emoji:'💪', tip:'Full stretch overhead', calories:25 },
-      { name:'Diamond Push Ups',     sets:3, reps:'15',    rest:45,  muscle:'Triceps',      emoji:'💎', tip:'Keep elbows close to body', calories:28 },
+      { name:'Flat Barbell Press',   sets:4, reps:'6-8',   rest:120, muscle:'Chest',       emoji:'🏋️', tip:'Touch chest on each rep' },
+      { name:'Dumbbell Shoulder Press',sets:4,reps:'10',   rest:90,  muscle:'Shoulders',   emoji:'💪', tip:'Control the negative' },
+      { name:'Incline DB Press',     sets:3, reps:'12',    rest:75,  muscle:'Upper Chest',  emoji:'⬆️', tip:'30-45 degree incline' },
+      { name:'Cable Lateral Raise',  sets:4, reps:'15',    rest:45,  muscle:'Side Delts',   emoji:'🦅', tip:'Consistent tension throughout' },
+      { name:'Chest Dips',           sets:3, reps:'12-15', rest:75,  muscle:'Lower Chest',  emoji:'↓', tip:'Lean forward to hit chest' },
+      { name:'Arnold Press',         sets:3, reps:'12',    rest:60,  muscle:'Full Delt',    emoji:'🎭', tip:'Full rotation on way up' },
+      { name:'Pec Deck Fly',         sets:3, reps:'15',    rest:60,  muscle:'Chest',        emoji:'🦋', tip:'Maintain slight arm bend' },
+      { name:'Tricep Pushdown',      sets:4, reps:'15',    rest:45,  muscle:'Triceps',      emoji:'⬇️', tip:'Lock elbows at sides' },
+      { name:'Overhead Tricep Ext',  sets:3, reps:'12',    rest:60,  muscle:'Long Head',    emoji:'💪', tip:'Full stretch overhead' },
+      { name:'Diamond Push Ups',     sets:3, reps:'15',    rest:45,  muscle:'Triceps',      emoji:'💎', tip:'Keep elbows close to body' },
     ]
   },
   {
-    id:7, name:'Full Body Functional', emoji:'⚡', duration:45, calories:380,
+    id:7, name:'Full Body Functional', emoji:'⚡', duration:45,
     difficulty:'Beginner', category:'Functional', equipment:'Minimal',
     color:'#15B2CF', glow:'rgba(21, 178, 207,0.3)',
     muscles:['Full Body','Core','Stability'],
     description:'Movement patterns for real world strength',
     exercises:[
-      { name:'Goblet Squat',          sets:4, reps:'15',    rest:60,  muscle:'Quads/Core',  emoji:'🏆', tip:'Keep chest tall', calories:38 },
-      { name:'Push Up Variations',    sets:4, reps:'15',    rest:45,  muscle:'Chest/Core',  emoji:'💪', tip:'3 types: wide/narrow/archer', calories:32 },
-      { name:'Kettlebell Swing',      sets:4, reps:'20',    rest:45,  muscle:'Posterior',   emoji:'🔔', tip:'Hip hinge not squat', calories:45 },
-      { name:'TRX Row',               sets:3, reps:'15',    rest:45,  muscle:'Back',        emoji:'🎯', tip:'Body at 45 degrees', calories:28 },
-      { name:'Lunge to Press',        sets:3, reps:'10/leg',rest:60,  muscle:'Full Body',   emoji:'⬆️', tip:'Stable base before press', calories:42 },
-      { name:'Bear Crawl',            sets:3, reps:'20m',   rest:45,  muscle:'Full Body',   emoji:'🐻', tip:'Opposite arm/leg move', calories:35 },
-      { name:'Single Leg Deadlift',   sets:3, reps:'10/leg',rest:60,  muscle:'Hamstrings',  emoji:'🦩', tip:'Hip hinge with balance', calories:30 },
-      { name:'Renegade Row',          sets:3, reps:'10/arm',rest:60,  muscle:'Back/Core',   emoji:'🚣', tip:'Minimize hip rotation', calories:35 },
-      { name:'Turkish Get Up',        sets:3, reps:'5/side',rest:90,  muscle:'Full Body',   emoji:'🌅', tip:'Slow controlled movement', calories:45 },
-      { name:'Plank Variations',      sets:4, reps:'45 sec',rest:30,  muscle:'Core',        emoji:'🧱', tip:'4 variations: front/side/RKC/stir',calories:22 },
+      { name:'Goblet Squat',          sets:4, reps:'15',    rest:60,  muscle:'Quads/Core',  emoji:'🏆', tip:'Keep chest tall' },
+      { name:'Push Up Variations',    sets:4, reps:'15',    rest:45,  muscle:'Chest/Core',  emoji:'💪', tip:'3 types: wide/narrow/archer' },
+      { name:'Kettlebell Swing',      sets:4, reps:'20',    rest:45,  muscle:'Posterior',   emoji:'🔔', tip:'Hip hinge not squat' },
+      { name:'TRX Row',               sets:3, reps:'15',    rest:45,  muscle:'Back',        emoji:'🎯', tip:'Body at 45 degrees' },
+      { name:'Lunge to Press',        sets:3, reps:'10/leg',rest:60,  muscle:'Full Body',   emoji:'⬆️', tip:'Stable base before press' },
+      { name:'Bear Crawl',            sets:3, reps:'20m',   rest:45,  muscle:'Full Body',   emoji:'🐻', tip:'Opposite arm/leg move' },
+      { name:'Single Leg Deadlift',   sets:3, reps:'10/leg',rest:60,  muscle:'Hamstrings',  emoji:'🦩', tip:'Hip hinge with balance' },
+      { name:'Renegade Row',          sets:3, reps:'10/arm',rest:60,  muscle:'Back/Core',   emoji:'🚣', tip:'Minimize hip rotation' },
+      { name:'Turkish Get Up',        sets:3, reps:'5/side',rest:90,  muscle:'Full Body',   emoji:'🌅', tip:'Slow controlled movement' },
+      { name:'Plank Variations',      sets:4, reps:'45 sec',rest:30,  muscle:'Core',        emoji:'🧱', tip:'4 variations: front/side/RKC/stir' },
     ]
   },
   {
-    id:8, name:'Yoga Flow', emoji:'🧘', duration:50, calories:160,
+    id:8, name:'Yoga Flow', emoji:'🧘', duration:50,
     difficulty:'Beginner', category:'Flexibility', equipment:'Mat',
     color:'#F472B6', glow:'rgba(244,114,182,0.3)',
     muscles:['Full Body','Spine','Hips','Shoulders'],
     description:'Improve flexibility, balance and mindfulness',
     exercises:[
-      { name:'Sun Salutation A',      sets:5, reps:'flows',  rest:30,  muscle:'Full Body',  emoji:'☀️', tip:'Sync breath with movement', calories:18 },
-      { name:'Sun Salutation B',      sets:3, reps:'flows',  rest:30,  muscle:'Full Body',  emoji:'🌅', tip:'Hold warrior 1 for 5 breaths', calories:22 },
-      { name:'Warrior I',             sets:2, reps:'60 sec', rest:15,  muscle:'Hips/Legs',  emoji:'⚔️', tip:'Square hips to front', calories:12 },
-      { name:'Warrior II',            sets:2, reps:'60 sec', rest:15,  muscle:'Hips/Legs',  emoji:'🛡️', tip:'Arms parallel to ground', calories:12 },
-      { name:'Warrior III',           sets:2, reps:'45 sec', rest:20,  muscle:'Balance',    emoji:'✈️', tip:'Flex standing foot', calories:15 },
-      { name:'Triangle Pose',         sets:2, reps:'60 sec', rest:15,  muscle:'Side Body',  emoji:'📐', tip:'Lengthen both sides equally', calories:10 },
-      { name:'Pigeon Pose',           sets:2, reps:'90 sec', rest:15,  muscle:'Hip Flexors',emoji:'🕊️', tip:'Square hips to mat', calories:8 },
-      { name:'Camel Pose',            sets:3, reps:'30 sec', rest:20,  muscle:'Spine/Chest',emoji:'🐪', tip:'Push hips forward first', calories:12 },
-      { name:'Crow Pose',             sets:5, reps:'15 sec', rest:30,  muscle:'Core/Arms',  emoji:'🦅', tip:'Gaze forward not down', calories:18 },
-      { name:'Headstand',             sets:3, reps:'30 sec', rest:60,  muscle:'Core/Balance',emoji:'🔃',tip:'Build up against wall', calories:15 },
+      { name:'Sun Salutation A',      sets:5, reps:'flows',  rest:30,  muscle:'Full Body',  emoji:'☀️', tip:'Sync breath with movement' },
+      { name:'Sun Salutation B',      sets:3, reps:'flows',  rest:30,  muscle:'Full Body',  emoji:'🌅', tip:'Hold warrior 1 for 5 breaths' },
+      { name:'Warrior I',             sets:2, reps:'60 sec', rest:15,  muscle:'Hips/Legs',  emoji:'⚔️', tip:'Square hips to front' },
+      { name:'Warrior II',            sets:2, reps:'60 sec', rest:15,  muscle:'Hips/Legs',  emoji:'🛡️', tip:'Arms parallel to ground' },
+      { name:'Warrior III',           sets:2, reps:'45 sec', rest:20,  muscle:'Balance',    emoji:'✈️', tip:'Flex standing foot' },
+      { name:'Triangle Pose',         sets:2, reps:'60 sec', rest:15,  muscle:'Side Body',  emoji:'📐', tip:'Lengthen both sides equally' },
+      { name:'Pigeon Pose',           sets:2, reps:'90 sec', rest:15,  muscle:'Hip Flexors',emoji:'🕊️', tip:'Square hips to mat' },
+      { name:'Camel Pose',            sets:3, reps:'30 sec', rest:20,  muscle:'Spine/Chest',emoji:'🐪', tip:'Push hips forward first' },
+      { name:'Crow Pose',             sets:5, reps:'15 sec', rest:30,  muscle:'Core/Arms',  emoji:'🦅', tip:'Gaze forward not down' },
+      { name:'Headstand',             sets:3, reps:'30 sec', rest:60,  muscle:'Core/Balance',emoji:'🔃',tip:'Build up against wall' },
     ]
   },
   {
-    id:9, name:'Powerlifting', emoji:'🏋️', duration:70, calories:450,
+    id:9, name:'Powerlifting', emoji:'🏋️', duration:70,
     difficulty:'Advanced', category:'Strength', equipment:'Gym',
     color:'#5B5BD6', glow:'rgba(91,91,214,0.3)',
     muscles:['Full Body','CNS','Max Strength'],
     description:'Build maximum strength with the big three',
     exercises:[
-      { name:'Competition Squat',    sets:5, reps:'3',      rest:300, muscle:'Full Body',   emoji:'🏆', tip:'Compete grip width, high bar', calories:80 },
-      { name:'Paused Squat',         sets:3, reps:'3',      rest:240, muscle:'Quads',       emoji:'⏸️', tip:'2 second pause at bottom', calories:65 },
-      { name:'Squat Walkout',        sets:3, reps:'5 sec',  rest:180, muscle:'Neural',      emoji:'🧠', tip:'Walk out heavier than max', calories:25 },
-      { name:'Competition Bench',    sets:5, reps:'3',      rest:300, muscle:'Chest',       emoji:'🏋️', tip:'Pause on chest, leg drive', calories:55 },
-      { name:'Board Press',          sets:3, reps:'3',      rest:240, muscle:'Triceps',     emoji:'🪵', tip:'Builds lockout strength', calories:45 },
-      { name:'Spoto Press',          sets:3, reps:'4',      rest:180, muscle:'Chest',       emoji:'⏸️', tip:'1 inch off chest pause', calories:42 },
-      { name:'Competition Deadlift', sets:5, reps:'3',      rest:300, muscle:'Full Body',   emoji:'⚡', tip:'Conventional or sumo stance', calories:90 },
-      { name:'Deficit Deadlift',     sets:3, reps:'4',      rest:240, muscle:'Hamstrings',  emoji:'📉', tip:'Stand on 2 inch platform', calories:72 },
-      { name:'Romanian Deadlift',    sets:3, reps:'6',      rest:180, muscle:'Hamstrings',  emoji:'💪', tip:'Feel stretch in hamstrings', calories:55 },
-      { name:'Hip Flexor Stretch',   sets:3, reps:'60 sec', rest:20,  muscle:'Recovery',    emoji:'🧘', tip:'Essential for powerlifters', calories:5 },
+      { name:'Competition Squat',    sets:5, reps:'3',      rest:300, muscle:'Full Body',   emoji:'🏆', tip:'Compete grip width, high bar' },
+      { name:'Paused Squat',         sets:3, reps:'3',      rest:240, muscle:'Quads',       emoji:'⏸️', tip:'2 second pause at bottom' },
+      { name:'Squat Walkout',        sets:3, reps:'5 sec',  rest:180, muscle:'Neural',      emoji:'🧠', tip:'Walk out heavier than max' },
+      { name:'Competition Bench',    sets:5, reps:'3',      rest:300, muscle:'Chest',       emoji:'🏋️', tip:'Pause on chest, leg drive' },
+      { name:'Board Press',          sets:3, reps:'3',      rest:240, muscle:'Triceps',     emoji:'🪵', tip:'Builds lockout strength' },
+      { name:'Spoto Press',          sets:3, reps:'4',      rest:180, muscle:'Chest',       emoji:'⏸️', tip:'1 inch off chest pause' },
+      { name:'Competition Deadlift', sets:5, reps:'3',      rest:300, muscle:'Full Body',   emoji:'⚡', tip:'Conventional or sumo stance' },
+      { name:'Deficit Deadlift',     sets:3, reps:'4',      rest:240, muscle:'Hamstrings',  emoji:'📉', tip:'Stand on 2 inch platform' },
+      { name:'Romanian Deadlift',    sets:3, reps:'6',      rest:180, muscle:'Hamstrings',  emoji:'💪', tip:'Feel stretch in hamstrings' },
+      { name:'Hip Flexor Stretch',   sets:3, reps:'60 sec', rest:20,  muscle:'Recovery',    emoji:'🧘', tip:'Essential for powerlifters' },
     ]
   },
   {
-    id:10, name:'Calisthenics Skills', emoji:'🤸', duration:60, calories:320,
+    id:10, name:'Calisthenics Skills', emoji:'🤸', duration:60,
     difficulty:'Advanced', category:'Calisthenics', equipment:'Bar',
     color:'#A78BFA', glow:'rgba(167,139,250,0.3)',
     muscles:['Full Body','Core','Relative Strength'],
     description:'Master bodyweight skills and progressions',
     exercises:[
-      { name:'Muscle Up',            sets:5, reps:'3-5',    rest:180, muscle:'Full Body',   emoji:'⬆️', tip:'False grip for rings version', calories:45 },
-      { name:'Front Lever',          sets:5, reps:'5-10 sec',rest:120,muscle:'Back/Core',   emoji:'↔️', tip:'Start with tuck progression', calories:35 },
-      { name:'Back Lever',           sets:5, reps:'5-10 sec',rest:120,muscle:'Shoulders',   emoji:'↔️', tip:'German hang first', calories:30 },
-      { name:'Planche Leans',        sets:5, reps:'10 sec', rest:90,  muscle:'Shoulders',   emoji:'✈️', tip:'Protract and lean forward', calories:28 },
-      { name:'Handstand Push Up',    sets:4, reps:'5-8',    rest:120, muscle:'Shoulders',   emoji:'🙃', tip:'Kick up to wall first', calories:38 },
-      { name:'Pistol Squat',         sets:4, reps:'5/leg',  rest:75,  muscle:'Quads',       emoji:'🔫', tip:'Heel elevated progression', calories:32 },
-      { name:'One Arm Push Up',      sets:3, reps:'5/arm',  rest:90,  muscle:'Chest',       emoji:'☝️', tip:'Wide foot stance to start', calories:35 },
-      { name:'Human Flag',           sets:5, reps:'5 sec',  rest:120, muscle:'Core/Lats',   emoji:'🚩', tip:'Push bottom arm, pull top', calories:30 },
-      { name:'Dragon Flag',          sets:4, reps:'5-8',    rest:90,  muscle:'Full Core',   emoji:'🐉', tip:'Control every inch down', calories:38 },
-      { name:'L-Sit to V-Sit',       sets:4, reps:'5-8',    rest:75,  muscle:'Core/Hip Flex',emoji:'✌️',tip:'Hollow body position key', calories:28 },
+      { name:'Muscle Up',            sets:5, reps:'3-5',    rest:180, muscle:'Full Body',   emoji:'⬆️', tip:'False grip for rings version' },
+      { name:'Front Lever',          sets:5, reps:'5-10 sec',rest:120,muscle:'Back/Core',   emoji:'↔️', tip:'Start with tuck progression' },
+      { name:'Back Lever',           sets:5, reps:'5-10 sec',rest:120,muscle:'Shoulders',   emoji:'↔️', tip:'German hang first' },
+      { name:'Planche Leans',        sets:5, reps:'10 sec', rest:90,  muscle:'Shoulders',   emoji:'✈️', tip:'Protract and lean forward' },
+      { name:'Handstand Push Up',    sets:4, reps:'5-8',    rest:120, muscle:'Shoulders',   emoji:'🙃', tip:'Kick up to wall first' },
+      { name:'Pistol Squat',         sets:4, reps:'5/leg',  rest:75,  muscle:'Quads',       emoji:'🔫', tip:'Heel elevated progression' },
+      { name:'One Arm Push Up',      sets:3, reps:'5/arm',  rest:90,  muscle:'Chest',       emoji:'☝️', tip:'Wide foot stance to start' },
+      { name:'Human Flag',           sets:5, reps:'5 sec',  rest:120, muscle:'Core/Lats',   emoji:'🚩', tip:'Push bottom arm, pull top' },
+      { name:'Dragon Flag',          sets:4, reps:'5-8',    rest:90,  muscle:'Full Core',   emoji:'🐉', tip:'Control every inch down' },
+      { name:'L-Sit to V-Sit',       sets:4, reps:'5-8',    rest:75,  muscle:'Core/Hip Flex',emoji:'✌️',tip:'Hollow body position key' },
     ]
   },
   {
-    id:11, name:'Athletic Speed & Agility', emoji:'⚡', duration:40, calories:420,
+    id:11, name:'Athletic Speed & Agility', emoji:'⚡', duration:40,
     difficulty:'Intermediate', category:'Athletic', equipment:'Open Space',
     color:'#FBBF24', glow:'rgba(251,191,36,0.3)',
     muscles:['Fast Twitch','Explosive Power','Coordination'],
     description:'Train like a professional athlete',
     exercises:[
-      { name:'Sprint Drills',         sets:6, reps:'40m',    rest:60,  muscle:'Full Body',  emoji:'🏃', tip:'Drive knees high', calories:55 },
-      { name:'Plyometric Box Jump',   sets:5, reps:'8',      rest:60,  muscle:'Explosive',  emoji:'📦', tip:'Absorb landing quietly', calories:48 },
-      { name:'Lateral Shuffle',       sets:4, reps:'10m x3', rest:45,  muscle:'Agility',    emoji:'↔️', tip:'Stay low throughout', calories:35 },
-      { name:'Cone Drills',           sets:4, reps:'30 sec', rest:45,  muscle:'Agility',    emoji:'🔶', tip:'Sharp cuts on toes', calories:42 },
-      { name:'Depth Jumps',           sets:4, reps:'6',      rest:90,  muscle:'Reactive',   emoji:'⬇️', tip:'Minimum ground contact', calories:45 },
-      { name:'Bounding',              sets:4, reps:'30m',    rest:60,  muscle:'Explosive',  emoji:'🦘', tip:'Maximum distance per bound', calories:50 },
-      { name:'T-Drill',               sets:5, reps:'full',   rest:60,  muscle:'Agility',    emoji:'🅃', tip:'Touch each cone properly', calories:40 },
-      { name:'Reaction Drills',       sets:4, reps:'30 sec', rest:30,  muscle:'Neural',     emoji:'⚡', tip:'Respond to visual cues', calories:30 },
-      { name:'Broad Jump',            sets:4, reps:'8',      rest:60,  muscle:'Explosive',  emoji:'⬆️', tip:'Swing arms for momentum', calories:42 },
-      { name:'Ladder Drills',         sets:5, reps:'full',   rest:45,  muscle:'Coordination',emoji:'🪜',tip:'High cadence not high steps', calories:35 },
+      { name:'Sprint Drills',         sets:6, reps:'40m',    rest:60,  muscle:'Full Body',  emoji:'🏃', tip:'Drive knees high' },
+      { name:'Plyometric Box Jump',   sets:5, reps:'8',      rest:60,  muscle:'Explosive',  emoji:'📦', tip:'Absorb landing quietly' },
+      { name:'Lateral Shuffle',       sets:4, reps:'10m x3', rest:45,  muscle:'Agility',    emoji:'↔️', tip:'Stay low throughout' },
+      { name:'Cone Drills',           sets:4, reps:'30 sec', rest:45,  muscle:'Agility',    emoji:'🔶', tip:'Sharp cuts on toes' },
+      { name:'Depth Jumps',           sets:4, reps:'6',      rest:90,  muscle:'Reactive',   emoji:'⬇️', tip:'Minimum ground contact' },
+      { name:'Bounding',              sets:4, reps:'30m',    rest:60,  muscle:'Explosive',  emoji:'🦘', tip:'Maximum distance per bound' },
+      { name:'T-Drill',               sets:5, reps:'full',   rest:60,  muscle:'Agility',    emoji:'🅃', tip:'Touch each cone properly' },
+      { name:'Reaction Drills',       sets:4, reps:'30 sec', rest:30,  muscle:'Neural',     emoji:'⚡', tip:'Respond to visual cues' },
+      { name:'Broad Jump',            sets:4, reps:'8',      rest:60,  muscle:'Explosive',  emoji:'⬆️', tip:'Swing arms for momentum' },
+      { name:'Ladder Drills',         sets:5, reps:'full',   rest:45,  muscle:'Coordination',emoji:'🪜',tip:'High cadence not high steps' },
     ]
   },
   {
-    id:12, name:'Boxing & MMA Conditioning', emoji:'🥊', duration:45, calories:540,
+    id:12, name:'Boxing & MMA Conditioning', emoji:'🥊', duration:45,
     difficulty:'Advanced', category:'Combat', equipment:'Bag/Gloves',
     color:'#15B2CF', glow:'rgba(21, 178, 207,0.3)',
     muscles:['Full Body','Core','Cardiovascular'],
     description:'Fighter-level conditioning and striking power',
     exercises:[
-      { name:'Shadow Boxing',         sets:5, reps:'2 min',  rest:30,  muscle:'Full Body',  emoji:'👊', tip:'Visualize opponent movements', calories:55 },
-      { name:'Heavy Bag Combos',      sets:6, reps:'2 min',  rest:45,  muscle:'Full Body',  emoji:'🥊', tip:'1-2-3-2 basic combo', calories:68 },
-      { name:'Speed Bag',             sets:4, reps:'90 sec', rest:30,  muscle:'Shoulders',  emoji:'⚡', tip:'Rhythmic triple hit pattern', calories:42 },
-      { name:'Jump Rope',             sets:5, reps:'3 min',  rest:45,  muscle:'Cardio',     emoji:'🪢', tip:'Double unders for intensity', calories:62 },
-      { name:'Defensive Slips',       sets:4, reps:'30 sec', rest:20,  muscle:'Core/Neck',  emoji:'👀', tip:'Slip and roll combinations', calories:28 },
-      { name:'Teep Kick Drills',      sets:4, reps:'20/leg', rest:30,  muscle:'Hips/Core',  emoji:'🦵', tip:'Extend hip at impact', calories:38 },
-      { name:'Sprawl Drills',         sets:4, reps:'10',     rest:30,  muscle:'Full Body',  emoji:'⬇️', tip:'Explosive hip sprawl back', calories:45 },
-      { name:'Clinch Work',           sets:3, reps:'2 min',  rest:45,  muscle:'Core/Arms',  emoji:'🤼', tip:'Control head position', calories:40 },
-      { name:'Pad Work',              sets:4, reps:'2 min',  rest:45,  muscle:'Full Body',  emoji:'🎯', tip:'Sharp snappy shots', calories:58 },
-      { name:'Conditioning Circuit',  sets:3, reps:'3 min',  rest:60,  muscle:'Full Body',  emoji:'⚡', tip:'Max effort each round', calories:72 },
+      { name:'Shadow Boxing',         sets:5, reps:'2 min',  rest:30,  muscle:'Full Body',  emoji:'👊', tip:'Visualize opponent movements' },
+      { name:'Heavy Bag Combos',      sets:6, reps:'2 min',  rest:45,  muscle:'Full Body',  emoji:'🥊', tip:'1-2-3-2 basic combo' },
+      { name:'Speed Bag',             sets:4, reps:'90 sec', rest:30,  muscle:'Shoulders',  emoji:'⚡', tip:'Rhythmic triple hit pattern' },
+      { name:'Jump Rope',             sets:5, reps:'3 min',  rest:45,  muscle:'Cardio',     emoji:'🪢', tip:'Double unders for intensity' },
+      { name:'Defensive Slips',       sets:4, reps:'30 sec', rest:20,  muscle:'Core/Neck',  emoji:'👀', tip:'Slip and roll combinations' },
+      { name:'Teep Kick Drills',      sets:4, reps:'20/leg', rest:30,  muscle:'Hips/Core',  emoji:'🦵', tip:'Extend hip at impact' },
+      { name:'Sprawl Drills',         sets:4, reps:'10',     rest:30,  muscle:'Full Body',  emoji:'⬇️', tip:'Explosive hip sprawl back' },
+      { name:'Clinch Work',           sets:3, reps:'2 min',  rest:45,  muscle:'Core/Arms',  emoji:'🤼', tip:'Control head position' },
+      { name:'Pad Work',              sets:4, reps:'2 min',  rest:45,  muscle:'Full Body',  emoji:'🎯', tip:'Sharp snappy shots' },
+      { name:'Conditioning Circuit',  sets:3, reps:'3 min',  rest:60,  muscle:'Full Body',  emoji:'⚡', tip:'Max effort each round' },
     ]
   },
 ]
 
 const WEEKLY_PLAN = [
-  { day:'Mon', workout:'Upper Body Strength', status:'done',    calories:320 },
-  { day:'Tue', workout:'HIIT Cardio Blast',   status:'done',    calories:480 },
-  { day:'Wed', workout:'Lower Body Power',    status:'done',    calories:420 },
-  { day:'Thu', workout:'Rest Day',            status:'rest',    calories:0 },
-  { day:'Fri', workout:'Pull Day',            status:'active',  calories:360 },
-  { day:'Sat', workout:'Core Destroyer',      status:'upcoming',calories:220 },
-  { day:'Sun', workout:'Yoga Flow',           status:'upcoming',calories:160 },
+  { day:'Mon', workout:'Upper Body Strength', status:'done' },
+  { day:'Tue', workout:'HIIT Cardio Blast',   status:'done' },
+  { day:'Wed', workout:'Lower Body Power',    status:'done' },
+  { day:'Thu', workout:'Rest Day',            status:'rest' },
+  { day:'Fri', workout:'Pull Day',            status:'active' },
+  { day:'Sat', workout:'Core Destroyer',      status:'upcoming' },
+  { day:'Sun', workout:'Yoga Flow',           status:'upcoming' },
 ]
 
 const CATEGORIES = ['All','Strength','Cardio','Core','Flexibility','Functional','Calisthenics','Athletic','Combat']
 const DIFFICULTIES = ['All','Beginner','Intermediate','Advanced']
 const EQUIPMENT = ['All','None','Minimal','Bar','Gym','Mat','Open Space','Bag/Gloves']
-
-const PRS = [
-  { lift:'Bench Press', weight:'80kg', date:'Feb 28', emoji:'🏋️', color:'#1FA8C9' },
-  { lift:'Squat',       weight:'120kg',date:'Mar 2',  emoji:'🦵', color:'#7B61FF' },
-  { lift:'Deadlift',    weight:'140kg',date:'Mar 5',  emoji:'⚡', color:'#15B2CF' },
-  { lift:'OHP',         weight:'55kg', date:'Feb 20', emoji:'⬆️', color:'#4FD3ED' },
-]
 
 export default function WorkoutPage() {
   const isMobile = useIsMobile()
@@ -376,7 +381,40 @@ export default function WorkoutPage() {
   const [exInputs, setExInputs] = useState({}) // idx → { weight, reps } working-set input during active workout
   const [detailWeights, setDetailWeights] = useState({}) // idx → weight input inside the detail modal
   const [realPRs, setRealPRs] = useState({})
-  useEffect(() => { try { setRealPRs(loadPRs()) } catch {} }, [])
+  // Turn 13 — the user's real bodyweight drives MET calories, and the
+  // real profile drives the body-composition card (both used to be
+  // invented literals: 72.4 kg, 14.2% fat, BMR 1,842 kcal).
+  const [bodyWeightKg, setBodyWeightKg] = useState(null)
+  const [userProfile, setUserProfile] = useState(null)
+  // MET calories for a template workout. Falls back to 70 kg and says so
+  // in the UI wherever the number is shown without a real weight.
+  const kcalFor = (w) => workoutCalories({ category: w.category, weightKg: bodyWeightKg ?? 70, durationMin: w.duration })
+  useEffect(() => {
+    // PRs: server first (the shared copy), localStorage only as offline
+    // fallback. Server wins on conflict — it is what the other device sees.
+    const syncPRs = async () => {
+      const local = loadPRs()
+      try {
+        const res = await workoutsApi.getPRs()
+        if (Array.isArray(res.data)) {
+          const merged = { ...local }
+          for (const pr of res.data) {
+            if (pr.exercise) merged[pr.exercise] = { weight: pr.weight, reps: pr.reps, oneRM: pr.oneRM, date: pr.date || pr.updatedAt }
+          }
+          setRealPRs(merged)
+          try { localStorage.setItem(PR_STORAGE_KEY, JSON.stringify(merged)) } catch {}
+          return
+        }
+      } catch { /* offline / pre-migration backend — local copy stands */ }
+      setRealPRs(local)
+    }
+    syncPRs()
+    auth.getMe().then(res => {
+      const u = res.data || {}
+      setUserProfile(u)
+      if (Number.isFinite(Number(u.weight)) && Number(u.weight) > 0) setBodyWeightKg(Number(u.weight))
+    }).catch(() => {})
+  }, [])
 
   useEffect(() => {
     let interval
@@ -442,7 +480,34 @@ export default function WorkoutPage() {
     return weeks
   }, [myWorkouts])
 
-  // deterministic per-muscle value so the label and bar always agree (no re-roll flicker)
+  // Turn 13 — weekly summary from REAL logged workouts (last 7 days),
+  // not invented literals (the old card said 3/5 sessions, 1,220 kcal,
+  // 2h 30m, 18,500 kg for everyone). Volume = Σ sets × reps × weight
+  // over the per-exercise detail the backend stores.
+  const weeklySummary = useMemo(() => {
+    const now = new Date()
+    const weekAgo = new Date(now); weekAgo.setDate(weekAgo.getDate() - 7)
+    let sessions = 0, kcal = 0, mins = 0, volume = 0
+    for (const w of myWorkouts) {
+      const d = new Date(w.completedAt || w.createdAt || w.date)
+      if (isNaN(d) || d < weekAgo) continue
+      sessions++
+      kcal += Number(w.calories) || 0
+      mins += Number(w.duration) || 0
+      for (const ex of (w.exercises || [])) {
+        const wt = Number(ex.weight) || 0
+        const reps = Number(ex.reps) || 0
+        const sets = Number(ex.sets) || 1
+        volume += sets * reps * wt
+      }
+    }
+    const hrs = Math.floor(mins / 60)
+    return {
+      sessions, kcal, mins,
+      durationTxt: hrs > 0 ? `${hrs}h ${mins % 60}m` : `${mins}m`,
+      volumeTxt: volume >= 1000 ? `${(volume / 1000).toFixed(1).replace(/\.0$/, '')}t` : `${Math.round(volume)}kg`,
+    }
+  }, [myWorkouts])
   const stablePct = (str) => 40 + (str.split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % 61)
 
 
@@ -473,10 +538,11 @@ export default function WorkoutPage() {
     ? Math.round((completedExercises.length / activeWorkout.exercises.length)*100)
     : 0
 
+  // Turn 13 — session energy is MET × bodyweight × time ACTUALLY trained
+  // (the running timer), not a sum of invented per-exercise numbers.
+  // 70 kg man, 45-min strength session: 6 MET × 70 × 0.75 = 315 kcal.
   const totalVolume = activeWorkout
-    ? activeWorkout.exercises
-        .filter((_,i) => completedExercises.includes(i))
-        .reduce((a,e) => a + e.calories, 0)
+    ? (workoutCalories({ category: activeWorkout.category, weightKg: bodyWeightKg ?? 70, durationMin: Math.max(1, Math.round(timer / 60)) }) ?? 0)
     : 0
 
   // ─── Finish workout: log it, detect PRs from working-set inputs, persist session ───
@@ -523,8 +589,12 @@ export default function WorkoutPage() {
         difficulty: activeWorkout.difficulty || 'Intermediate',
         exercises: sessionExercises,
       })
-      // Backend confirmed: now persist PRs, celebrate, and log the recap.
-      for (const pr of pendingPRs) savePR(pr.name, pr.weight, pr.reps, pr.oneRM)
+      // Backend confirmed: now persist PRs — server-side first (so the
+      // other device sees them), localStorage as offline fallback.
+      for (const pr of pendingPRs) {
+        savePR(pr.name, pr.weight, pr.reps, pr.oneRM)
+        try { await workoutsApi.savePR({ exercise: pr.name, weight: pr.weight, reps: pr.reps }) } catch { /* offline — local copy stands, syncs on next load */ }
+      }
       if (pendingPRs.length > 0) {
         setPrCelebration(pendingPRs)
         setRealPRs(loadPRs())
@@ -785,7 +855,7 @@ export default function WorkoutPage() {
                                 fontSize:'0.83rem', fontWeight: current ? 700 : 500
                               }}>{ex.name}</div>
                               <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>
-                                {ex.sets}×{ex.reps} · {ex.rest}s rest · {ex.calories} kcal
+                                {ex.sets}×{ex.reps} · {ex.rest}s rest
                               </div>
                               {/* Working-set input → live Epley 1RM (feeds PR detection on finish) */}
                               {!done && (() => {
@@ -821,6 +891,10 @@ export default function WorkoutPage() {
                                     {prevPR && (
                                       <span style={{ color:'var(--text-muted)', fontSize:'0.68rem' }} title={`Set ${new Date(prevPR.date).toLocaleDateString('en-GB')}`}>
                                         🏆 PR {prevPR.oneRM} kg
+                                        {/* Turn 13 progression: last time X, try X+2.5 kg */}
+                                        {nextWeightKg(prevPR.weight) != null && (
+                                          <> · try {nextWeightKg(prevPR.weight)} kg next</>
+                                        )}
                                       </span>
                                     )}
                                   </div>
@@ -948,7 +1022,7 @@ export default function WorkoutPage() {
                 { id:'workouts',  label:'🏋️ Workouts',    count:WORKOUTS.length },
                 { id:'weekly',    label:'📅 Weekly Plan',  count:7 },
                 { id:'muscles',   label:'💪 Muscle Map',   count:6 },
-                { id:'prs',       label:'🏆 Personal Records', count:PRS.length },
+                { id:'prs',       label:'🏆 Personal Records', count:Object.keys(realPRs).length },
                 { id:'progress',  label:'📈 Progress',     count:null },
               ].map(tab => (
                 <motion.button
@@ -1199,7 +1273,7 @@ export default function WorkoutPage() {
                         <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(120px, 1fr))', gap:'8px', marginBottom:'16px' }}>
                           {[
                             { label:'Duration', val:`${w.duration}m`, color:'#B5E04A' },
-                            { label:'Calories',  val:w.calories,       color:'#FF6B5E' },
+                            { label:'Calories (est.)', val:kcalFor(w), color:'#FF6B5E' },
                             { label:'Exercises', val:w.exercises.length,color:w.color },
                           ].map(s => (
                             <div key={s.label} style={{
@@ -1277,11 +1351,15 @@ export default function WorkoutPage() {
                           <div style={{ color:'var(--text-faint)', fontSize:'0.72rem', fontWeight:600, marginBottom:'6px', lineHeight:1.3 }}>
                             {day.workout}
                           </div>
-                          {day.calories > 0 && (
-                            <div style={{ color: statusColor, fontSize:'0.7rem', fontWeight:700 }}>
-                              {day.calories} kcal
-                            </div>
-                          )}
+                          {(() => {
+                            const planWorkout = WORKOUTS.find(w => w.name === day.workout)
+                            const planKcal = planWorkout ? kcalFor(planWorkout) : null
+                            return planKcal != null ? (
+                              <div style={{ color: statusColor, fontSize:'0.7rem', fontWeight:700 }}>
+                                ~{planKcal} kcal{bodyWeightKg == null ? ' (at 70 kg)' : ''}
+                              </div>
+                            ) : null
+                          })()}
                           <div style={{
                             marginTop:'10px',
                             background: `${statusColor}15`,
@@ -1299,10 +1377,10 @@ export default function WorkoutPage() {
                 {/* Weekly summary */}
                 <div style={{ display:'grid', gridTemplateColumns: isMobile ? 'repeat(2,1fr)' : 'repeat(4,1fr)', gap:'16px' }}>
                   {[
-                    { label:'Sessions Completed', val:'3/5',       icon:'✅', color:'#9DCE2C', desc:'On track!' },
-                    { label:'Total Calories',      val:'1,220',     icon:'🔥', color:'#FF6B5E', desc:'kcal burned' },
-                    { label:'Total Duration',      val:'2h 30m',    icon:'⏱', color:'#B5E04A', desc:'active time' },
-                    { label:'Weekly Volume',       val:'18,500kg',  icon:'💪', color:'#7B61FF', desc:'total lifted' },
+                    { label:'Sessions Completed', val:`${weeklySummary.sessions}`, icon:'✅', color:'#9DCE2C', desc:'last 7 days' },
+                    { label:'Total Calories',      val:weeklySummary.kcal.toLocaleString('en-GB'), icon:'🔥', color:'#FF6B5E', desc:'kcal burned (MET est.)' },
+                    { label:'Total Duration',      val:weeklySummary.durationTxt, icon:'⏱', color:'#B5E04A', desc:'active time' },
+                    { label:'Weekly Volume',       val:weeklySummary.volumeTxt, icon:'💪', color:'#7B61FF', desc:'total lifted' },
                   ].map(s => (
                     <motion.div
                       key={s.label}
@@ -1381,87 +1459,37 @@ export default function WorkoutPage() {
                     </div>
                   </div>
                 )}
-                <div style={{ display:'grid', gridTemplateColumns: isMobile ? 'repeat(2,1fr)' : 'repeat(4,1fr)', gap:'20px', marginBottom:'24px' }}>
-                  {PRS.map((pr, i) => (
-                    <motion.div
-                      key={pr.lift}
-                      initial={{ opacity:0, scale:0.8 }}
-                      animate={{ opacity:1, scale:1 }}
-                      transition={{ delay:i*0.1, type:'spring', stiffness:200 }}
-                      whileHover={{ y:-8, scale:1.05 }}
-                      style={{
-                        ...card, padding:'28px',
-                        background:`${pr.color}08`,
-                        border:`1px solid ${pr.color}25`,
-                        boxShadow:`0 0 40px ${pr.color}15`,
-                        textAlign:'center'
-                      }}
-                    >
-                      <motion.div
-                        animate={{ rotate:[0,5,-5,0], scale:[1,1.1,1] }}
-                        transition={{ duration:3, repeat:Infinity, delay:i*0.5 }}
-                        style={{ fontSize:'3rem', marginBottom:'12px' }}
-                      >{pr.emoji}</motion.div>
-                      <div style={{ fontFamily:"'Clash Display',sans-serif", fontSize:'2.2rem', fontWeight:900, color:pr.color, marginBottom:'4px',
-                        textShadow:`0 0 20px ${pr.color}60` 
-                      }}>{pr.weight}</div>
-                      <div style={{ color: 'var(--text-primary)', fontSize:'0.95rem', fontWeight:600, marginBottom:'6px' }}>{pr.lift}</div>
-                      <div style={{ color:'var(--text-muted)', fontSize:'0.75rem' }}>Set on {pr.date}</div>
-                      <div style={{
-                        marginTop:'12px', display:'inline-block',
-                        background:`${pr.color}15`,
-                        border:`1px solid ${pr.color}30`,
-                        borderRadius:'99px', padding:'4px 14px',
-                        color:pr.color, fontSize:'0.72rem', fontWeight:700
-                      }}>🏆 PERSONAL BEST</div>
-                    </motion.div>
-                  ))}
-                </div>
+                {Object.keys(realPRs).length === 0 && (
+                  <div style={{ ...card, padding:'28px', textAlign:'center', marginBottom:'24px' }}>
+                    <div style={{ fontSize:'2rem', marginBottom:'8px' }}>🏆</div>
+                    <div style={{ color:'var(--text-primary)', fontWeight:700, marginBottom:'4px' }}>No personal records yet</div>
+                    <div style={{ color:'var(--text-muted)', fontSize:'0.85rem' }}>Finish a workout with a working-set weight entered and your best lifts will appear here — saved to your account, so they follow you across devices.</div>
+                  </div>
+                )}
 
-                {/* PR History table */}
+                {/* Progression — Turn 13. Real PRs only: last weight → try +2.5 kg next.
+                    The old chart plotted an invented 8-week series (40, 50, 55… kg)
+                    for lifts the user had never logged. */}
                 <div style={{ ...card, padding:'28px', overflow:'visible' }}>
-                  <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.1rem', marginBottom:'20px', fontWeight:700 }}>
-                    📊 Strength Progress History
+                  <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.1rem', marginBottom:'6px', fontWeight:700 }}>
+                    📈 Progression — what to lift next
                   </h3>
-                  {['Bench Press','Squat','Deadlift','OHP'].map((lift, li) => {
-                    const data = [40,50,55,60,65,70,75,80].map((v,i) => ({ week:`W${i+1}`, val:v+(li*10) }))
-                    const max = Math.max(...data.map(d=>d.val))
-                    return (
-                      <div key={lift} style={{ marginBottom:'24px' }}>
-                        <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'10px' }}>
-                          <span style={{ color:'var(--text-primary)', fontWeight:600, fontSize:'0.9rem' }}>{lift}</span>
-                          <span style={{ color:PRS[li]?.color || '#9DCE2C', fontWeight:700, fontSize:'0.9rem' }}>
-                            {PRS[li]?.weight || '80kg'} 1RM
-                          </span>
-                        </div>
-                        <div style={{ display:'flex', alignItems:'flex-end', gap:'6px', height:'60px' }}>
-                          {data.map((d,di) => (
-                            <motion.div
-                              key={d.week}
-                              initial={{ height:0 }}
-                              animate={{ height:`${(d.val/max)*100}%` }}
-                              transition={{ delay:li*0.1+di*0.05, duration:0.5 }}
-                              style={{
-                                flex:1, borderRadius:'4px 4px 0 0',
-                                background: di===data.length-1
-                                  ? `linear-gradient(180deg,${PRS[li]?.color||'#9DCE2C'},${PRS[li]?.color||'#9DCE2C'}60)` 
-                                  : 'var(--border)',
-                                position:'relative',
-                                cursor:'pointer',
-                                boxShadow: di===data.length-1 ? `0 0 12px ${PRS[li]?.color||'#9DCE2C'}40` : 'none'
-                              }}
-                              title={`${d.week}: ${d.val}kg`}
-                            />
-                          ))}
-                        </div>
-                        <div style={{ display:'flex', justifyContent:'space-between', marginTop:'4px' }}>
-                          {['W1','W4','W8'].map(w => (
-                            <span key={w} style={{ color:'#374151', fontSize:'0.65rem' }}>{w}</span>
-                          ))}
-                        </div>
-                      </div>
-                    )
-                  })}
+                  <p style={{ margin:'0 0 16px', fontSize:'0.82rem', color:'var(--text-muted)', lineHeight:1.6 }}>
+                    Based on your logged PRs (synced to your account). Standard next jump: +2.5 kg on the last working weight.
+                  </p>
+                  {Object.keys(realPRs).length === 0 ? (
+                    <div style={{ color:'var(--text-muted)', fontSize:'0.85rem' }}>No PRs logged yet — finish a workout with weights entered to see your next targets here.</div>
+                  ) : Object.entries(realPRs).map(([name, pr]) => (
+                    <div key={name} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:'12px', flexWrap:'wrap', padding:'10px 0', borderBottom:'1px solid var(--border)' }}>
+                      <span style={{ color:'var(--text-primary)', fontWeight:600, fontSize:'0.9rem' }}>{name}</span>
+                      <span style={{ color:'var(--text-muted)', fontSize:'0.85rem' }}>
+                        Last: {pr.weight} kg × {pr.reps} (1RM ≈ {pr.oneRM} kg)
+                        {nextWeightKg(pr.weight) != null && (
+                          <> → <b style={{ color:'#9DCE2C' }}>try {nextWeightKg(pr.weight)} kg next</b></>
+                        )}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </motion.div>
             )}
@@ -1534,12 +1562,21 @@ export default function WorkoutPage() {
                     <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1rem', marginBottom:'16px' }}>
                       📊 Body Composition
                     </h3>
+                    {/* Turn 13 — real profile values only. The old block
+                        showed invented literals for everyone (72.4 kg,
+                        14.2% fat, 58.8 kg muscle, visceral fat Level 5,
+                        BMR 1,842 kcal). Unset fields show '–', and BMR is
+                        Mifflin-St Jeor — the same formula as the coach. */}
                     {[
-                      { label:'Body Weight',   val:'72.4 kg',  change:'-1.2kg',   good:true,  color:'#9DCE2C' },
-                      { label:'Body Fat',      val:'14.2%',    change:'-0.8%',    good:true,  color:'#B5E04A' },
-                      { label:'Muscle Mass',   val:'58.8 kg',  change:'+0.6kg',   good:true,  color:'#7B61FF' },
-                      { label:'Visceral Fat',  val:'Level 5',  change:'-1 level', good:true,  color:'#FFD700' },
-                      { label:'BMR',           val:'1,842 kcal',change:'+24',     good:true,  color:'#7AA81E' },
+                      { label:'Body Weight',   val: userProfile?.weight != null ? `${userProfile.weight} kg` : '–', color:'#9DCE2C' },
+                      { label:'Body Fat',      val: userProfile?.bodyFat != null ? `${userProfile.bodyFat}%` : '–', color:'#B5E04A' },
+                      { label:'Muscle Mass',   val: userProfile?.muscleMass != null ? `${userProfile.muscleMass} kg` : '–', color:'#7B61FF' },
+                      { label:'BMR',           val: (() => {
+                        if (!userProfile?.weight || !userProfile?.height || !userProfile?.dob) return '–'
+                        const age = new Date().getFullYear() - new Date(userProfile.dob).getFullYear()
+                        const bmr = mifflinBmr({ gender: userProfile.gender, age, heightCm: userProfile.height, weightKg: userProfile.weight })
+                        return bmr == null ? '–' : `${bmr.toLocaleString('en-GB')} kcal`
+                      })(), color:'#7AA81E' },
                     ].map(s => (
                       <div key={s.label} style={{
                         display:'flex', justifyContent:'space-between',
@@ -1551,12 +1588,12 @@ export default function WorkoutPage() {
                           <div style={{ color: s.color, fontWeight:700, fontSize:'0.95rem' }}>{s.val}</div>
                         </div>
                         <div style={{
-                          background: s.good ? 'rgba(157, 206, 44,0.1)' : 'rgba(255,59,48,0.1)',
-                          border:`1px solid ${s.good ? 'rgba(157, 206, 44,0.2)' : 'rgba(255,59,48,0.2)'}`,
+                          background:'var(--border)',
+                          border:'1px solid var(--border)',
                           borderRadius:'99px', padding:'3px 10px',
-                          color: s.good ? '#9DCE2C' : '#FF3B30',
+                          color:'var(--text-muted)',
                           fontSize:'0.72rem', fontWeight:700
-                        }}>{s.change}</div>
+                        }}>From your profile</div>
                       </div>
                     ))}
                   </div>
@@ -1702,7 +1739,7 @@ export default function WorkoutPage() {
                   <div style={{ display:'grid', gridTemplateColumns: isMobile ? 'repeat(2,1fr)' : 'repeat(5,1fr)', gap:'12px', marginBottom:'32px' }}>
                     {[
                       { label:'Duration',  val:selected.duration,         unit:'min',     color:selected.color, icon:'⏱' },
-                      { label:'Calories',  val:selected.calories,         unit:'kcal',    color:'#7AA81E',       icon:'🔥' },
+                      { label:'Calories',  val:kcalFor(selected),   unit:'kcal',    color:'#7AA81E',       icon:'🔥' },
                       { label:'Exercises', val:selected.exercises.length, unit:'moves',   color:'#7B61FF',       icon:'💪' },
                       { label:'Sets',      val:selected.exercises.reduce((a,e)=>a+e.sets,0), unit:'total', color:'#B5E04A', icon:'🔄' },
                       { label:'Muscles',   val:selected.muscles.length,   unit:'groups',  color:'#FFD700',       icon:'🎯' },
@@ -1804,7 +1841,6 @@ export default function WorkoutPage() {
                           { label:'Sets', val:ex.sets, color:selected.color },
                           { label:'Reps', val:ex.reps, color: 'var(--text-primary)' },
                           { label:'Rest', val:`${ex.rest}s`, color:'#B5E04A' },
-                          { label:'kcal', val:ex.calories, color:'#7AA81E' },
                         ].map(s => (
                           <div key={s.label}>
                             <div style={{ color:s.color, fontWeight:700, fontSize:'0.88rem' }}>{s.val}</div>

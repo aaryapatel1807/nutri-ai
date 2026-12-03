@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import useIsMobile from '../../lib/useIsMobile'
 import { useTheme } from '../../components/shared/ThemeContext'
 import api, { auth, isDemoUser } from '../../lib/api'
+import { mifflinBmr, mifflinTdee, calorieFloorKcal, safetyGate, bmiOf } from '../../lib/nutrition'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 import LogWeight from '@/components/shared/LogWeight'
 
@@ -155,6 +156,8 @@ export default function ProfilePage() {
     calorieGoal:null, proteinGoal:null,
     carbGoal:null, fatGoal:null,
     waterGoal:null, sleepGoal:null,
+    // Turn 13 — health flags for the coach safety gate (stored on User).
+    isPregnant:false, hasDiabetes:false, hasEatingDisorder:false,
   })
   // Avatar/frame are device-local appearance picks (no backend field): they
   // persist in localStorage like the theme, and the UI says so — they used
@@ -331,6 +334,9 @@ export default function ProfilePage() {
         fatGoal: u.fatGoal ?? null,
         waterGoal: u.waterGoal ?? null,
         sleepGoal: u.sleepGoal ?? null,
+        isPregnant: !!u.isPregnant,
+        hasDiabetes: !!u.hasDiabetes,
+        hasEatingDisorder: !!u.hasEatingDisorder,
       }))
     }
     auth.getMe().then(res => applyUser(res.data)).catch(() => {
@@ -348,18 +354,29 @@ export default function ProfilePage() {
   const theme  = THEMES.find(t=>t.id===selectedTheme) || THEMES[0]
   const avatar = AVATAR_STYLES.find(a=>a.id===selectedAvatar) || AVATAR_STYLES[0]
   const frame  = FRAME_STYLES.find(f=>f.id===selectedFrame)   || FRAME_STYLES[0]
-  const actOpt = ACTIVITY_OPTS.find(a=>a.id===profile.activity)
 
   // TDEE only when all inputs are real; otherwise null → renders as '–'.
   // (Computing from placeholder numbers used to show a fake 2,000+ kcal TDEE
   // for users who never entered their stats.)
+  // Turn 13: ONE formula — Mifflin-St Jeor, shared with the coach and
+  // onboarding (lib/nutrition.js). Profile used to use Harris-Benedict
+  // here, which gave a different number for the same person (70 kg man,
+  // 30 y, 175 cm, moderate: Harris-Benedict 1,695 BMR / 2,628 TDEE vs
+  // Mifflin 1,649 / 2,556). Cut respects the calorie floor (1,200 women /
+  // 1,500 men) and a safety gate forces maintenance, never a deficit.
   const hasBodyStats = profile.weight != null && profile.height != null && profile.dob
-  const tdmr   = hasBodyStats ? (profile.gender==='Male' ? 88.36 : 447.6)
-             + (profile.gender==='Male' ? 13.4 : 9.25)*profile.weight
-             + (profile.gender==='Male' ? 4.8  : 3.1 )*profile.height
-             - (profile.gender==='Male' ? 5.7  : 4.3 )*(new Date().getFullYear()-new Date(profile.dob).getFullYear())
-             : null
-  const tdee   = tdmr == null ? null : Math.round(tdmr * (actOpt?.multi||1.55))
+  const profileAge = hasBodyStats ? (new Date().getFullYear() - new Date(profile.dob).getFullYear()) : null
+  const profileBmi = hasBodyStats ? bmiOf(profile.weight, profile.height) : null
+  const tdmr = hasBodyStats
+    ? mifflinBmr({ gender: profile.gender, age: profileAge, heightCm: profile.height, weightKg: profile.weight })
+    : null
+  const tdee = hasBodyStats
+    ? mifflinTdee({ gender: profile.gender, age: profileAge, heightCm: profile.height, weightKg: profile.weight, activityLevel: profile.activity })
+    : null
+  const floorKcal = calorieFloorKcal(profile.gender)
+  const gate = safetyGate({ age: profileAge, bmi: profileBmi, isPregnant: profile.isPregnant, hasDiabetes: profile.hasDiabetes, hasEatingDisorder: profile.hasEatingDisorder })
+  const cutKcal = tdee == null ? null : (gate.active ? tdee : Math.max(floorKcal, tdee - 300))
+  const cutFloored = tdee != null && !gate.active && cutKcal === floorKcal && tdee - 300 < floorKcal
 
   const card = {
     background: 'var(--glass-bg)',
@@ -540,6 +557,8 @@ export default function ProfilePage() {
         calorieGoal: profile.calorieGoal, proteinGoal: profile.proteinGoal,
         carbGoal: profile.carbGoal, fatGoal: profile.fatGoal,
         waterGoal: profile.waterGoal, sleepGoal: profile.sleepGoal,
+        isPregnant: profile.isPregnant, hasDiabetes: profile.hasDiabetes,
+        hasEatingDisorder: profile.hasEatingDisorder,
       }
       for (const k of Object.keys(payload)) {
         if (payload[k] === null || payload[k] === undefined) delete payload[k]
@@ -1106,7 +1125,7 @@ export default function ProfilePage() {
                     {[
                       { label:'BMR',            val:tdmr == null ? '–' : Math.round(tdmr), color:'var(--text-muted)',      unit:'kcal', icon:'💤' },
                       { label:'TDEE',           val:tdee ?? '–',             color:theme.primary,  unit:'kcal', icon:'🔥' },
-                      { label:'Cut (-300)',      val:tdee == null ? '–' : tdee-300,         color:'#4FD3ED',      unit:'kcal', icon:'📉' },
+                      { label:'Cut (-300)',      val:cutKcal ?? '–',         color:'#4FD3ED',      unit:'kcal', icon:'📉' },
                       { label:'Bulk (+300)',     val:tdee == null ? '–' : tdee+300,         color:'#FF6B5E',      unit:'kcal', icon:'📈' },
                     ].map(s => (
                       <motion.div key={s.label}
@@ -1123,6 +1142,44 @@ export default function ProfilePage() {
                       </motion.div>
                     ))}
                   </div>
+                  <div style={{ marginTop:'12px', fontSize:'0.78rem', color:'var(--text-muted)', lineHeight:1.6 }}>
+                    BMR &amp; TDEE use Mifflin-St Jeor — the same formula as the coach and onboarding.
+                    {cutFloored && <> Cut is raised to the {floorKcal.toLocaleString('en-GB')} kcal/day minimum — a −300 deficit would go below it.</>}
+                    {gate.active && <> ⚕️ Health flag set: the coach will not prescribe a deficit. Talk to a clinician before aiming for weight loss.</>}
+                  </div>
+                </div>
+
+                {/* Health & safety — Turn 13. These flags drive the coach
+                    safety gate (maintenance calories, clinician message).
+                    Shown in view mode, editable in edit mode. */}
+                <div style={{ ...card, padding:'28px', marginBottom:'20px', border: gate.active ? '1px solid rgba(255,176,32,0.45)' : undefined }}>
+                  <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.05rem', fontWeight:700, margin:'0 0 8px' }}>
+                    ⚕️ Health &amp; Safety
+                  </h3>
+                  <p style={{ margin:'0 0 14px', fontSize:'0.82rem', color:'var(--text-muted)', lineHeight:1.6 }}>
+                    Only used to set safe calorie targets — never shared. If any applies, the coach sets maintenance calories and asks you to talk to a clinician before any deficit.
+                  </p>
+                  {[
+                    { key:'isPregnant', label:'I am pregnant', show: profile.gender === 'Female' },
+                    { key:'hasDiabetes', label:'I have diabetes', show: true },
+                    { key:'hasEatingDisorder', label:'I have a history of an eating disorder', show: true },
+                  ].filter(f => f.show).map(f => (
+                    <label key={f.key} style={{ display:'flex', alignItems:'center', gap:'10px', padding:'8px 0', fontSize:'0.88rem', color:'var(--text-faint)', cursor: editMode ? 'pointer' : 'default' }}>
+                      <input
+                        type="checkbox"
+                        checked={!!profile[f.key]}
+                        disabled={!editMode}
+                        onChange={e => setProfile(p => ({ ...p, [f.key]: e.target.checked }))}
+                      />
+                      {f.label}
+                    </label>
+                  ))}
+                  {gate.active && gate.reasons.map(r => (
+                    <div key={r.code} style={{ marginTop:'8px', fontSize:'0.82rem', color:'#FFB020', lineHeight:1.6 }}>⚕️ {r.text}</div>
+                  ))}
+                  {!gate.active && (
+                    <div style={{ marginTop:'8px', fontSize:'0.82rem', color:'var(--text-muted)' }}>No health flags set — targets use the standard {floorKcal.toLocaleString('en-GB')} kcal/day minimum.</div>
+                  )}
                 </div>
 
                 {/* Weight progress chart — real logs from /api/weight/history */}

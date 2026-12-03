@@ -158,19 +158,25 @@ export default function CoachPage() {
   const [forecast, setForecast] = useState(null)
   const [forecastLoading, setForecastLoading] = useState(false)
   const [forecastError, setForecastError] = useState('')
+  // Turn 13 — deterministic weight forecast with a confidence band
+  // (GET /api/coaching/weight-forecast). No AI: current weight + the
+  // calorie target vs TDEE at 7,700 kcal/kg, rate capped at 1 kg/week.
+  const [weightForecast, setWeightForecast] = useState(null)
 
   const fetchCore = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const [tdeeRes, targetsRes, sleepRes] = await Promise.all([
+      const [tdeeRes, targetsRes, sleepRes, wfRes] = await Promise.all([
         api.get('/api/coaching/tdee'),
         api.get('/api/coaching/targets'),
-        api.get('/api/sleep?days=14')
+        api.get('/api/sleep?days=14'),
+        api.get('/api/coaching/weight-forecast').catch(() => null),
       ])
       setTdee(tdeeRes.data)
       setTargets(targetsRes.data)
       setSleepLogs(sleepRes.data || [])
+      if (wfRes?.data?.status === 'ok') setWeightForecast(wfRes.data)
     } catch (e) {
       setError('Could not load your coaching data. Check your connection and try again.')
     } finally {
@@ -468,9 +474,70 @@ export default function CoachPage() {
           </div>
           <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--text-muted)', display: 'flex', gap: 6 }}>
             <Info size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-            Protein set at 2 g per kg of body weight; fat at 25% of calories; carbs fill the remainder.
+            {targets?.diet === 'keto'
+              ? 'Keto split: protein 2 g/kg, carbs capped at 40 g/day, fat fills the rest — the same shape as the Keto meal plan.'
+              : targets?.diet === 'lowcarb'
+                ? 'Low-carb split: protein 2 g/kg, carbs 20% of calories, fat fills the rest.'
+                : targets?.diet === 'highprotein'
+                  ? 'High-protein split: protein 2.2 g/kg, fat 25% of calories, carbs fill the rest.'
+                  : targets?.diet === 'vegetarian'
+                    ? 'Vegetarian split: protein 1.8 g/kg (plant protein), fat 25% of calories, carbs fill the rest.'
+                    : 'Protein set at 2 g per kg of body weight; fat at 25% of calories; carbs fill the remainder.'}
           </p>
+          {/* Turn 13 — calorie floor + safety gate, surfaced where the
+              targets are, not buried in a tooltip. */}
+          {targets?.floorApplied && (
+            <p style={{ margin: '10px 0 0', fontSize: 13, color: '#FFB020', lineHeight: 1.6 }}>
+              ⚠️ Your target is at the {targets.floorKcal?.toLocaleString('en-GB')} kcal/day minimum — a full 500 kcal deficit would go below it, so weight loss will be slower than the standard rate.
+            </p>
+          )}
+          {targets?.safetyGate?.active && (
+            <div style={{ marginTop: 10, padding: '12px 14px', borderRadius: 12, background: 'rgba(255,176,32,0.08)', border: '1px solid rgba(255,176,32,0.4)' }}>
+              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#FFB020', marginBottom: 4 }}>⚕️ Maintenance target — talk to a clinician first</div>
+              {(targets.safetyGate.reasons || []).map(r => (
+                <div key={r.code} style={{ fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.6 }}>{r.text}</div>
+              ))}
+            </div>
+          )}
+          {(targets?.warnings || []).filter(w => !targets?.floorApplied).map((w, i) => (
+            <p key={i} style={{ margin: '10px 0 0', fontSize: 13, color: '#FFB020', lineHeight: 1.6 }}>⚠️ {w}</p>
+          ))}
+          {targets?.impliedKgPerWeek != null && (
+            <p style={{ margin: '10px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
+              At this target you would {targets.impliedKgPerWeek < 0 ? `lose about ${Math.abs(targets.impliedKgPerWeek)} kg/week` : targets.impliedKgPerWeek > 0 ? `gain about ${targets.impliedKgPerWeek} kg/week` : 'hold your weight'} — never more than 1 kg/week of loss is prescribed.
+            </p>
+          )}
         </Card>
+
+        {/* Weight forecast — Turn 13. Deterministic, with a confidence
+            band: the AI outlook above forecasts calories only, this one
+            forecasts your weight. */}
+        {weightForecast && (
+          <Card style={{ gridColumn: '1 / -1' }}>
+            <CardTitle icon={Target} hint={`Based on your ${weightForecast.basedOn === 'learned' ? 'learned' : 'estimated'} TDEE · confidence ${weightForecast.confidence}`}>
+              Weight forecast — next 4 weeks
+            </CardTitle>
+            <div style={{ display: 'flex', gap: 36, flexWrap: 'wrap', marginBottom: 14 }}>
+              <Stat label="NOW" value={`${weightForecast.currentWeightKg} kg`} small />
+              <Stat label="EXPECTED RATE" value={`${weightForecast.kgPerWeek > 0 ? '+' : ''}${weightForecast.kgPerWeek} kg/wk`} small />
+              <Stat label="IN 4 WEEKS" value={`${weightForecast.points?.[3]?.mid ?? '—'} kg`} unit={`range ${weightForecast.points?.[3]?.low ?? '—'}–${weightForecast.points?.[3]?.high ?? '—'} kg`} small />
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {(weightForecast.points || []).map(p => (
+                <div key={p.week} style={{ flex: 1, minWidth: 120, background: 'var(--card-highlight)', borderRadius: 12, padding: '12px 10px', textAlign: 'center' }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>WEEK {p.week}</div>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)', ...num }}>{p.mid} kg</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{p.low}–{p.high} kg</div>
+                </div>
+              ))}
+            </div>
+            <p style={{ margin: '12px 0 0', fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+              {weightForecast.note}
+              {weightForecast.capped ? ' Your target implied a loss faster than 1 kg/week, so the forecast is capped at that safe rate.' : ''}
+              {weightForecast.safetyGate?.active ? ' You are on a maintenance target, so the forecast is flat — talk to a clinician before aiming for weight loss.' : ''}
+            </p>
+          </Card>
+        )}
 
         {/* 7-day nutrition outlook — real week + AI forecast */}
         <Card style={{ gridColumn: '1 / -1' }}>

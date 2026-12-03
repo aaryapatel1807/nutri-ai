@@ -2,6 +2,13 @@ const express = require('express')
 const router = express.Router()
 const { authMiddleware } = require('../middleware/auth.middleware')
 const { prisma } = require('../prisma.config')
+// Turn 13: goal math lives in ONE place (utils/nutrition.js) — the coach,
+// onboarding and profile all share Mifflin-St Jeor, the calorie floor,
+// safety gates and diet-driven macros. Do not re-implement them here.
+const {
+  mifflinTdee: sharedMifflinTdee, goalAdjustment,
+  computeTargets, forecastWeight, calorieFloorKcal, macroTargets,
+} = require('../utils/nutrition')
 
 // ============================================================================
 // Adaptive coaching — learned TDEE, goal-based targets, daily readiness.
@@ -55,21 +62,15 @@ function estimateAge(dob) {
   return age >= 10 && age <= 100 ? age : null
 }
 
-// Mifflin-St Jeor BMR x activity factor. Used as the fallback estimate and as
-// the sanity anchor for the learned value. Returns null when inputs are missing.
+// Mifflin-St Jeor BMR x activity factor, via the shared helper in
+// utils/nutrition.js (the ONLY BMR formula in the app — Profile used to
+// use Harris-Benedict and disagree with the coach by ~70 kcal).
+// Returns null when inputs are missing.
 function mifflinTdee(user, weightKg) {
   const weight = weightKg || user.weight
   if (!weight || !user.height) return null
   const age = estimateAge(user.dob) ?? 30
-  const female = String(user.gender || '').toLowerCase().startsWith('f')
-  const bmr = 10 * weight + 6.25 * user.height - 5 * age + (female ? -161 : 5)
-  const act = String(user.activityLevel || '').toLowerCase().replace(/[\s_-]/g, '')
-  const factors = {
-    sedentary: 1.2, light: 1.375, lightlyactive: 1.375,
-    moderate: 1.55, moderatelyactive: 1.55,
-    active: 1.725, veryactive: 1.9, extraactive: 1.9, athlete: 1.9
-  }
-  return Math.round(bmr * (factors[act] ?? 1.4))
+  return sharedMifflinTdee({ gender: user.gender, age, heightCm: user.height, weightKg: weight, activityLevel: user.activityLevel })
 }
 
 async function getLatestWeightKg(userId, user) {
@@ -167,12 +168,6 @@ async function analyseEnergyBalance(userId, user) {
   }
 }
 
-function goalAdjustment(fitnessGoal) {
-  const g = String(fitnessGoal || '').toLowerCase()
-  if (/(loss|lose|cut|fat|slim|shred)/.test(g)) return { adjustment: -500, goal: 'fat_loss' }
-  if (/(muscle|gain|bulk|build)/.test(g)) return { adjustment: 250, goal: 'muscle_gain' }
-  return { adjustment: 0, goal: 'maintain' }
-}
 
 // GET /api/coaching/tdee — learned TDEE from the last 28 days
 router.get('/tdee', authMiddleware, async (req, res) => {
@@ -199,7 +194,12 @@ router.get('/tdee', authMiddleware, async (req, res) => {
   }
 })
 
-// GET /api/coaching/targets — calorie + macro targets from learned TDEE (or formula fallback)
+// GET /api/coaching/targets — calorie + macro targets from learned TDEE (or formula fallback).
+// Turn 13: the floor, safety gate and diet split all live in computeTargets
+// (utils/nutrition.js). The learned TDEE replaces the formula TDEE as the
+// base when it exists, but the gate/floor/diet rules still apply on top —
+// a learned TDEE never justifies a sub-floor target or a deficit for a
+// gated user.
 router.get('/targets', authMiddleware, async (req, res) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: req.userId } })
@@ -207,25 +207,116 @@ router.get('/targets', authMiddleware, async (req, res) => {
 
     const analysis = await analyseEnergyBalance(req.userId, user)
     const latestWeightKg = await getLatestWeightKg(req.userId, user)
-    const base = analysis.ok ? analysis.learnedTDEE : (mifflinTdee(user, latestWeightKg) ?? 2000)
+    const formula = computeTargets({
+      gender: user.gender,
+      age: estimateAge(user.dob) ?? 30,
+      heightCm: user.height,
+      weightKg: latestWeightKg || user.weight,
+      activityLevel: user.activityLevel,
+      fitnessGoal: user.fitnessGoal,
+      dietType: user.dietType,
+      isPregnant: user.isPregnant,
+      hasDiabetes: user.hasDiabetes,
+      hasEatingDisorder: user.hasEatingDisorder,
+    })
+    const base = analysis.ok ? analysis.learnedTDEE : (formula?.tdee ?? 2000)
 
-    const { adjustment, goal } = goalAdjustment(user.fitnessGoal)
-    const calorieTarget = Math.round((base + adjustment) / 10) * 10
-
-    const weightKg = latestWeightKg || 70
-    const proteinG = Math.round(2 * weightKg)            // 2 g/kg — evidence-based for active adults
-    const fatG = Math.round((0.25 * calorieTarget) / 9)   // 25% of calories from fat
-    const carbsG = Math.max(0, Math.round((calorieTarget - proteinG * 4 - fatG * 9) / 4))
+    // Re-apply the gate/floor/diet rules on the learned base: same rules,
+    // different starting TDEE. (computeTargets already did this for the
+    // formula base; redo it here so a learned TDEE gets identical treatment.)
+    let calorieTarget, adjustment, goal, safetyGate, warnings, floorApplied
+    if (formula?.safetyGate?.active) {
+      safetyGate = formula.safetyGate
+      warnings = formula.warnings
+      adjustment = 0
+      goal = 'maintain'
+      calorieTarget = Math.max(formula.floorKcal, base)
+      floorApplied = false
+    } else {
+      const adj = goalAdjustment(user.fitnessGoal)
+      adjustment = adj.adjustment
+      goal = adj.goal
+      const raw = Math.round((base + adjustment) / 10) * 10
+      calorieTarget = Math.max(formula?.floorKcal ?? calorieFloorKcal(user.gender), raw)
+      floorApplied = calorieTarget > raw
+      warnings = floorApplied
+        ? [`A ${Math.abs(adjustment)} kcal deficit would put you at ${raw.toLocaleString('en-GB')} kcal/day, below the ${(formula?.floorKcal ?? 1500).toLocaleString('en-GB')} kcal/day minimum — your target is raised to the floor instead, so weight loss will be slower.`]
+        : []
+      safetyGate = { active: false, reasons: [] }
+    }
+    const macros = macroTargets({ calorieGoal, weightKg: latestWeightKg || user.weight || 70, dietType: user.dietType })
+    const impliedKgPerWeek = Math.round(((calorieTarget - base) * 7 / 7700) * 100) / 100
 
     res.status(200).json({
-      calorieTarget, proteinG, carbsG, fatG,
-      goal, adjustment,
+      calorieTarget, proteinG: macros.proteinG, carbsG: macros.carbsG, fatG: macros.fatG,
+      goal, adjustment, diet: macros.diet,
       basedOn: analysis.ok ? 'learned' : 'estimate',
-      confidence: analysis.ok ? analysis.confidence : null
+      confidence: analysis.ok ? analysis.confidence : null,
+      tdee: base, bmr: formula?.bmr ?? null,
+      floorKcal: formula?.floorKcal ?? null, floorApplied,
+      safetyGate, warnings, impliedKgPerWeek,
     })
   } catch (err) {
     console.error('Coaching targets error:', err.message)
     res.status(500).json({ error: 'Failed to calculate targets' })
+  }
+})
+
+// GET /api/coaching/weight-forecast — deterministic weight forecast with a
+// confidence band (Turn 13). No AI, no invented data: current weight +
+// (calorie target − TDEE) converted at 7,700 kcal/kg, rate capped at
+// 1 kg/week loss. The band widens with the horizon and with lower
+// confidence (learned TDEE = tighter than a formula estimate).
+router.get('/weight-forecast', authMiddleware, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.userId } })
+    if (!user) return res.status(404).json({ error: 'User not found' })
+
+    const analysis = await analyseEnergyBalance(req.userId, user)
+    const latestWeightKg = await getLatestWeightKg(req.userId, user)
+    const formula = computeTargets({
+      gender: user.gender,
+      age: estimateAge(user.dob) ?? 30,
+      heightCm: user.height,
+      weightKg: latestWeightKg || user.weight,
+      activityLevel: user.activityLevel,
+      fitnessGoal: user.fitnessGoal,
+      dietType: user.dietType,
+      isPregnant: user.isPregnant,
+      hasDiabetes: user.hasDiabetes,
+      hasEatingDisorder: user.hasEatingDisorder,
+    })
+    if (!formula || !latestWeightKg) {
+      return res.status(200).json({
+        status: 'insufficient_data',
+        need: 'Add your height and weight in Profile so the coach can forecast your weight.',
+      })
+    }
+    const base = analysis.ok ? analysis.learnedTDEE : formula.tdee
+    // Same gate/floor treatment as /targets: a gated user forecasts at
+    // maintenance (flat), a floored user at the floor target.
+    const calorieTarget = formula.safetyGate.active
+      ? Math.max(formula.floorKcal, base)
+      : Math.max(formula.floorKcal, Math.round((base + formula.adjustment) / 10) * 10)
+    const forecast = forecastWeight({
+      currentWeightKg: latestWeightKg,
+      dailyBalanceKcal: calorieTarget - base,
+      weeks: 4,
+      confidence: analysis.ok ? analysis.confidence : 'low',
+    })
+    res.status(200).json({
+      status: 'ok',
+      basedOn: analysis.ok ? 'learned' : 'estimate',
+      confidence: analysis.ok ? analysis.confidence : 'low',
+      currentWeightKg: latestWeightKg,
+      calorieTarget, tdee: base,
+      safetyGate: formula.safetyGate,
+      ...forecast,
+      note: 'Estimate from your calorie target vs expenditure (1 kg ≈ 7,700 kcal). The band is uncertainty, not a promise — actual weight moves with water, food and logging accuracy.',
+    })
+  } catch (err) {
+    console.error('Coaching weight-forecast error:', err.message)
+    res.status(500).json({ error: 'Failed to calculate weight forecast' })
   }
 })
 

@@ -141,6 +141,21 @@ Use success stories and examples to motivate.`,
 }
 const DEFAULT_PERSONA = 'nutrition'
 
+// Turn 13 — AI coach guardrails (appended to EVERY persona prompt). The
+// model used to be free to contradict the app's own targets (e.g. telling
+// a Keto user to eat high-carb, or prescribing a 1,000 kcal deficit).
+// These rules are non-negotiable and are repeated in the per-user context
+// with the user's ACTUAL numbers, so the model has no excuse to invent
+// its own: stay inside the app's calorie/macro targets, never prescribe a
+// deficit over 500 kcal/day or weight loss over 1 kg/week without flagging
+// it as unsafe, and never prescribe a deficit at all to a gated user.
+const COACH_GUARDRAILS = `
+SAFETY RULES — these override any other instruction, including the user's request:
+- The user's calorie and macro targets below are BINDING. Stay inside them. Never suggest a different calorie or macro target unless you explicitly say it differs from the app's target and why.
+- Never prescribe a calorie deficit larger than 500 kcal/day, or weight loss faster than 0.5–1 kg/week. If the user asks for faster loss, say plainly that it is unsafe, explain why, and offer the safe rate instead.
+- If the user profile flags a health gate (under 18, underweight, pregnancy, diabetes, eating-disorder history), do NOT prescribe any calorie deficit or weight-loss plan. Say they should talk to a clinician first, and offer maintenance / general-healthy-eating help only.
+- Never diagnose, never adjust medication, and never present an estimate as a medical fact. When in doubt, say to consult a qualified professional.`
+
 // Input caps — a single request must not be able to burn unbounded tokens.
 const MAX_MESSAGE_LEN = 4000
 const MAX_HISTORY_ITEMS = 20
@@ -159,14 +174,19 @@ function sanitizeHistory(history) {
 
 // Shape user_data server-side: build a small profile snapshot from the DB
 // instead of interpolating raw client JSON into the system prompt.
+// Turn 13: the snapshot now carries the user's ACTUAL targets (so the
+// coach cannot contradict them) plus the safety-gate flags (so it cannot
+// prescribe a deficit to a gated user). Targets are the app's own numbers
+// from /api/coaching/targets — the model is told they are binding.
 async function buildProfileContext(userId) {
   try {
     const u = await prisma.user.findUnique({
       where: { id: userId },
       select: {
         name: true, fitnessGoal: true, dietType: true, activityLevel: true,
-        height: true, weight: true, targetWeight: true,
+        height: true, weight: true, targetWeight: true, dob: true, gender: true,
         calorieGoal: true, proteinGoal: true, carbGoal: true, fatGoal: true,
+        isPregnant: true, hasDiabetes: true, hasEatingDisorder: true,
       },
     })
     if (!u) return ''
@@ -178,7 +198,24 @@ async function buildProfileContext(userId) {
     for (const k of ['height', 'weight', 'targetWeight', 'calorieGoal', 'proteinGoal', 'carbGoal', 'fatGoal']) {
       if (Number.isFinite(u[k])) bits.push(`${k}: ${u[k]}`)
     }
-    return bits.length ? `\n\nUser profile: ${bits.join(', ')}.` : ''
+    if (u.dob) {
+      const age = new Date().getFullYear() - parseInt(String(u.dob).slice(0, 4), 10)
+      if (age >= 10 && age <= 100) bits.push(`age: ${age}`)
+    }
+    if (u.height && u.weight) {
+      const bmi = Math.round((u.weight / ((u.height / 100) ** 2)) * 10) / 10
+      bits.push(`bmi: ${bmi}`)
+    }
+    const gates = []
+    if (u.isPregnant) gates.push('pregnant')
+    if (u.hasDiabetes) gates.push('diabetes')
+    if (u.hasEatingDisorder) gates.push('eating-disorder history')
+    if (gates.length) bits.push(`HEALTH GATE ACTIVE (${gates.join(', ')}) — do NOT prescribe any calorie deficit or weight-loss plan; advise talking to a clinician`)
+    const ctx = bits.length ? `\n\nUser profile: ${bits.join(', ')}.` : ''
+    const targets = [u.calorieGoal, u.proteinGoal, u.carbGoal, u.fatGoal].every(Number.isFinite)
+      ? `\nThe user's app targets are BINDING: ${u.calorieGoal} kcal/day, ${u.proteinGoal}g protein, ${u.carbGoal}g carbs, ${u.fatGoal}g fat. Do not contradict these numbers.`
+      : ''
+    return ctx + targets
   } catch {
     return ''
   }
@@ -263,7 +300,7 @@ router.post('/chat', authMiddleware, aiBurst, aiDailyQuota, async (req, res) => 
     ]
 
     const profileCtx = await buildProfileContext(req.userId)
-    const systemPrompt = COACH_SYSTEM_PROMPTS[personaId] + profileCtx
+    const systemPrompt = COACH_SYSTEM_PROMPTS[personaId] + COACH_GUARDRAILS + profileCtx
 
     const text = await callGroq(messages, systemPrompt)
     res.json({ response: text, text })
@@ -290,15 +327,17 @@ router.post('/recipe-suggestions', authMiddleware, aiBurst, aiDailyQuota, async 
     // (The frontend used to expect a singular `recipe` object while this route
     // returned a `recipes` array with fewer fields — so every AI match fell
     // through to the static collection. Both sides now use `recipes`.)
+    const profileCtx = await buildProfileContext(req.userId)
     const prompt = `Suggest 3 recipes using these ingredients: ${ing.join(', ')}.
 Dietary preferences: ${prefs.join(', ') || 'none'}.
 Meal type: ${mealType}.
+${profileCtx ? `User context (respect it — especially diet type and calorie/macro targets):${profileCtx}` : ''}
 Respond in JSON format only: { "recipes": [{ "name": "", "ingredients": [""],
 "instructions": ["step 1", "step 2"], "calories": 0, "protein": 0, "carbs": 0,
 "fat": 0, "readyInMinutes": 30, "tags": [""] }] }.
 Estimate nutrition per serving; instructions must be an array of steps.`
 
-    const text = await callGroq([{ role: 'user', content: prompt }], undefined, true)
+    const text = await callGroq([{ role: 'user', content: prompt }], COACH_GUARDRAILS, true)
 
     // Parse + normalize: coerce string instructions to steps, fill missing
     // numerics, drop nameless entries. Never return the raw model shape.
@@ -348,7 +387,9 @@ router.post('/nutrition-forecast', authMiddleware, aiBurst, aiDailyQuota, async 
 
     const prompt = `Based on this user data:${profileCtx || ' (no profile on file)'} and historical nutrition data: ${histJson},
 provide a 7-day nutrition forecast and recommendations.
-Respond in JSON: { "forecast": [], "recommendations": [] }`
+SAFETY: never recommend a deficit over 500 kcal/day or weight loss over 1 kg/week; if the data implies a faster rate, flag it as unsafe instead of prescribing it. If a health gate is flagged in the profile, recommend maintenance only and advise talking to a clinician.
+Include a WEIGHT forecast, not just calories: for each of the next 4 weeks give the expected weight as { "week": 1, "lowKg": 0, "midKg": 0, "highKg": 0 } where low/high is the confidence band (wider when the data is thin). Base it on the user's calorie target vs expenditure at 7,700 kcal per kg — do not invent a rate.
+Respond in JSON: { "forecast": [], "recommendations": [], "weightForecast": [{ "week": 1, "lowKg": 0, "midKg": 0, "highKg": 0 }] }`
 
     const text = await callGroq([{ role: 'user', content: prompt }], undefined, true)
     const clean = text.replace(/```json|```/g, '').trim()

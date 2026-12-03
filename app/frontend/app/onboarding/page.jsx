@@ -20,7 +20,13 @@ export default function OnboardingPage() {
     weight: '',
     goal: '',
     diet: '',
-    activity: ''
+    activity: '',
+    // Turn 13 — health flags for the coach safety gate. Optional, asked
+    // once here (and editable later in Profile). A flagged user gets
+    // maintenance calories, never a prescribed deficit.
+    isPregnant: false,
+    hasDiabetes: false,
+    hasEatingDisorder: false,
   })
 
   const router = useRouter()
@@ -109,7 +115,17 @@ export default function OnboardingPage() {
         weightKg: Number(formData.weight),
         activityLevel,
         fitnessGoal,
+        dietType: DIET_MAP[formData.diet] || formData.diet,
+        isPregnant: formData.isPregnant,
+        hasDiabetes: formData.hasDiabetes,
+        hasEatingDisorder: formData.hasEatingDisorder,
       })
+      const healthFlags = {}
+      // Only send a flag the user actually set — the backend stores them
+      // on User (migration 20261203210000) and a false value needs no row.
+      for (const f of ['isPregnant', 'hasDiabetes', 'hasEatingDisorder']) {
+        if (formData[f]) healthFlags[f] = true
+      }
       await auth.updateProfile({
         name: formData.name.trim(),
         gender: formData.gender,
@@ -119,6 +135,7 @@ export default function OnboardingPage() {
         fitnessGoal,
         dietType: DIET_MAP[formData.diet] || formData.diet,
         activityLevel,
+        ...healthFlags,
         ...(targets ? {
           calorieGoal: targets.calorieGoal,
           proteinGoal: targets.proteinGoal,
@@ -162,6 +179,27 @@ export default function OnboardingPage() {
   const updateFormData = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
+
+  // Live target preview on the last step (Turn 13): the same math the
+  // coach uses, so the floor and safety gate are visible BEFORE saving —
+  // not discovered later on the coach page.
+  const previewTargets = (() => {
+    if (!formData.age || !formData.height || !formData.weight || !formData.goal || !formData.activity) return null
+    try {
+      return computeTargets({
+        gender: formData.gender,
+        age: Number(formData.age),
+        heightCm: Number(formData.height),
+        weightKg: Number(formData.weight),
+        activityLevel: ACTIVITY_MAP[formData.activity] || formData.activity,
+        fitnessGoal: GOAL_MAP[formData.goal] || formData.goal,
+        dietType: DIET_MAP[formData.diet] || formData.diet,
+        isPregnant: formData.isPregnant,
+        hasDiabetes: formData.hasDiabetes,
+        hasEatingDisorder: formData.hasEatingDisorder,
+      })
+    } catch { return null }
+  })()
 
   return (
       <div className="min-h-screen flex items-center justify-center p-4 relative" style={{ zIndex: 1 }}>
@@ -291,6 +329,28 @@ export default function OnboardingPage() {
                       </div>
                     </div>
                   )}
+
+                  {/* Health flags (optional) — Turn 13 safety gate. A ticked
+                      box means the coach sets maintenance calories and asks
+                      the user to talk to a clinician before any deficit. */}
+                  <div className="glass p-4 space-y-2">
+                    <div className="text-[var(--text-muted)] text-xs font-semibold tracking-wide">HEALTH — OPTIONAL, ONLY IF IT APPLIES TO YOU</div>
+                    {formData.gender === 'Female' && (
+                      <label className="flex items-center gap-2 text-sm text-[var(--text-primary)] cursor-pointer">
+                        <input type="checkbox" checked={formData.isPregnant} onChange={(e) => updateFormData('isPregnant', e.target.checked)} />
+                        I am pregnant
+                      </label>
+                    )}
+                    <label className="flex items-center gap-2 text-sm text-[var(--text-primary)] cursor-pointer">
+                      <input type="checkbox" checked={formData.hasDiabetes} onChange={(e) => updateFormData('hasDiabetes', e.target.checked)} />
+                      I have diabetes
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-[var(--text-primary)] cursor-pointer">
+                      <input type="checkbox" checked={formData.hasEatingDisorder} onChange={(e) => updateFormData('hasEatingDisorder', e.target.checked)} />
+                      I have a history of an eating disorder
+                    </label>
+                    <div className="text-[var(--text-muted)] text-xs">These only change how the coach sets your targets — they are never shared or used for anything else.</div>
+                  </div>
                 </div>
               </motion.div>
             )}
@@ -401,6 +461,25 @@ export default function OnboardingPage() {
                     </button>
                   ))}
                 </div>
+
+                {/* Target preview — floor + safety gate shown before saving */}
+                {previewTargets && (
+                  <div className="glass p-4 mt-4" style={{ borderColor: previewTargets.safetyGate.active ? 'rgba(255,176,32,0.5)' : undefined }}>
+                    <div className="text-[var(--text-primary)] font-semibold text-sm mb-1">
+                      Your targets: {previewTargets.calorieGoal.toLocaleString('en-GB')} kcal/day · {previewTargets.proteinGoal}g protein · {previewTargets.carbGoal}g carbs · {previewTargets.fatGoal}g fat
+                    </div>
+                    <div className="text-[var(--text-muted)] text-xs">
+                      TDEE ~{previewTargets.tdee.toLocaleString('en-GB')} kcal/day (Mifflin-St Jeor)
+                      {previewTargets.diet === 'keto' ? ' · Keto split: carbs capped at 40 g/day, fat fills the rest.' : ''}
+                    </div>
+                    {previewTargets.warnings.map((w, i) => (
+                      <div key={i} className="text-xs mt-2" style={{ color: '#FFB020' }}>⚠️ {w}</div>
+                    ))}
+                    {previewTargets.safetyGate.active && previewTargets.safetyGate.reasons.map((r) => (
+                      <div key={r.code} className="text-xs mt-1" style={{ color: '#FFB020' }}>⚕️ {r.text}</div>
+                    ))}
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>

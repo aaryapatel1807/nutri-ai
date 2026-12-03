@@ -505,6 +505,12 @@ router.get('/me', authMiddleware, async (req, res) => {
 const STRING_FIELDS = ['name', 'phone', 'dob', 'gender', 'location', 'fitnessGoal', 'dietType', 'activityLevel']
 const FLOAT_FIELDS = ['height', 'weight', 'targetWeight', 'bodyFat', 'muscleMass', 'waterGoal', 'sleepGoal']
 const INT_FIELDS = ['calorieGoal', 'proteinGoal', 'carbGoal', 'fatGoal']
+// Turn 13 — health flags for the coach safety gate. Booleans only; any
+// non-boolean value is a 400. Stored on User (see schema + migration
+// 20261203210000); the migration is applied by `prisma db push` in
+// vercel-build before the new code serves traffic, so the columns exist
+// by the time any profile save carrying them arrives.
+const BOOL_FIELDS = ['isPregnant', 'hasDiabetes', 'hasEatingDisorder']
 
 router.put('/profile', authMiddleware, async (req, res) => {
   try {
@@ -541,6 +547,13 @@ router.put('/profile', authMiddleware, async (req, res) => {
         if (!Number.isInteger(n) || n < 0)
           return res.status(400).json({ error: `Invalid value for ${f}` })
         updates[f] = n
+      }
+    }
+    for (const f of BOOL_FIELDS) {
+      if (req.body[f] !== undefined) {
+        if (typeof req.body[f] !== 'boolean')
+          return res.status(400).json({ error: `Invalid value for ${f}` })
+        updates[f] = req.body[f]
       }
     }
 

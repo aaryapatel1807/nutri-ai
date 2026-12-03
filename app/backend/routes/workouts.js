@@ -190,6 +190,63 @@ router.post('/:id/complete', authMiddleware, async (req, res) => {
   }
 })
 
+// ─── Personal records — server-side, so PRs agree across devices ──────────
+// Turn 13: PRs used to live ONLY in localStorage (nutriai_prs_v1), so a
+// phone and a laptop disagreed. These endpoints store the best Epley 1RM
+// per exercise in PersonalRecord (one row per user+exercise, upserted).
+// The client still keeps localStorage as an offline fallback and merges
+// on load (server wins on conflict — it is the shared copy).
+// Epley 1RM = weight × (1 + reps/30), rounded to the nearest 0.5 kg.
+
+// GET /api/workouts/prs — all of the user's PRs, best first
+router.get('/prs', authMiddleware, async (req, res) => {
+  try {
+    if (!prisma.personalRecord) return res.json([])
+    const prs = await prisma.personalRecord.findMany({
+      where: { userId: req.userId },
+      orderBy: { oneRM: 'desc' },
+    })
+    res.json(prs)
+  } catch (err) {
+    console.error('Failed to load PRs:', err.message)
+    res.status(500).json({ error: 'Failed to load personal records' })
+  }
+})
+
+// POST /api/workouts/prs — record a PR (upsert: only keeps the best 1RM)
+router.post('/prs', authMiddleware, async (req, res) => {
+  try {
+    const { exercise, weight, reps } = req.body || {}
+    if (!exercise || typeof exercise !== 'string' || !exercise.trim())
+      return res.status(400).json({ error: 'exercise is required' })
+    const w = Number(weight)
+    const r = Number(reps)
+    if (!Number.isFinite(w) || w <= 0 || w > 1000)
+      return res.status(400).json({ error: 'weight must be a positive number (kg, max 1000)' })
+    if (!Number.isInteger(r) || r < 1 || r > 100)
+      return res.status(400).json({ error: 'reps must be an integer between 1 and 100' })
+    if (!prisma.personalRecord)
+      return res.status(503).json({ error: 'Personal records are not available yet — please try again after the next deploy' })
+    const oneRM = Math.round(w * (1 + r / 30) * 2) / 2
+    const name = exercise.trim()
+    const existing = await prisma.personalRecord.findUnique({
+      where: { userId_exercise: { userId: req.userId, exercise: name } },
+    })
+    if (existing && existing.oneRM >= oneRM) {
+      return res.status(200).json({ ...existing, improved: false })
+    }
+    const pr = await prisma.personalRecord.upsert({
+      where: { userId_exercise: { userId: req.userId, exercise: name } },
+      update: { weight: w, reps: r, oneRM, date: new Date() },
+      create: { userId: req.userId, exercise: name, weight: w, reps: r, oneRM },
+    })
+    res.status(201).json({ ...pr, improved: true })
+  } catch (err) {
+    console.error('Failed to save PR:', err.message)
+    res.status(500).json({ error: 'Failed to save personal record' })
+  }
+})
+
 module.exports = router
 // Test hooks (do not affect use as Express middleware).
 module.exports.parseWorkoutExercise = parseWorkoutExercise

@@ -172,6 +172,11 @@ export const workouts = {
   getAll:       ()           => api.get('/api/workouts'),
   getStats:     ()           => api.get('/api/workouts/stats'),
   log:          (data)       => api.post('/api/workouts', data),
+  // Turn 13 — server-side personal records (best Epley 1RM per exercise).
+  // localStorage stays only as an offline fallback; the server is the
+  // shared copy, so phone and laptop agree.
+  getPRs:       ()           => api.get('/api/workouts/prs'),
+  savePR:       (data)       => api.post('/api/workouts/prs', data),
   // Legacy aliases
   getByDate:    (date)       => api.get('/api/workouts'),
   getHistory:   (days)       => api.get('/api/workouts'),

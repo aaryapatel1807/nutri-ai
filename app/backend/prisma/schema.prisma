@@ -31,6 +31,12 @@ model User {
   fatGoal             Int?                 @default(65)
   waterGoal           Float?               @default(2.5)
   sleepGoal           Float?               @default(8)
+  // Turn 13 — health flags for coach safety gates (calorie floor + clinician
+  // gate). Collected in onboarding / Profile; never used for ads or shared.
+  // A gated user gets maintenance calories, never a prescribed deficit.
+  isPregnant          Boolean?             @default(false)
+  hasDiabetes         Boolean?             @default(false)
+  hasEatingDisorder   Boolean?             @default(false)
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @default(now()) @updatedAt
   meals               Meal[]
@@ -47,6 +53,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   oauthStates         OAuthState[]
   aiUsage             AiUsage[]
+  personalRecords     PersonalRecord[]
 }
 
 model Meal {
@@ -93,6 +100,26 @@ model WorkoutExercise {
   workout   Workout @relation(fields: [workoutId], references: [id], onDelete: Cascade)
 
   @@index([workoutId])
+}
+
+// Turn 13 — personal records (best estimated 1RM per exercise), stored
+// server-side so PRs agree across phone and laptop. localStorage remains
+// only as an offline fallback on the client. One row per (user, exercise):
+// a new PR upserts, it never appends a duplicate row.
+model PersonalRecord {
+  id        String   @id @default(cuid())
+  userId    String
+  exercise  String
+  weight    Float // best working-set weight (kg)
+  reps      Int // reps at that weight
+  oneRM     Float // Epley estimated 1RM (kg)
+  date      DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, exercise])
+  @@index([userId])
 }
 
 model Badge {
