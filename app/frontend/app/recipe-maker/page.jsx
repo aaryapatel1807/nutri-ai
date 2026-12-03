@@ -19,8 +19,8 @@ import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 
 const RECIPES_RAW = [
   {
-    id:1, name:'Paneer Butter Masala', image:'/images/recipes/paneer-butter-masala.webp', emoji:'🧀', time:30, calories:420,
-    protein:18, carbs:28, fat:28, difficulty:'Medium', cuisine:'Indian',
+    id:1, name:'Paneer Butter Masala', image:'/images/recipes/paneer-butter-masala.webp', emoji:'🧀', time:30, calories:380,
+    protein:16, carbs:14, fat:28, difficulty:'Medium', cuisine:'Indian',
     tags:['Vegetarian','High Protein','Gluten Free'],
     color:'#FF6B5E', glow:'rgba(255,107,94,0.3)',
     ingredients:['200g Paneer','2 Tomatoes','1 Onion','50ml Cream','Butter','Spices'],
@@ -43,8 +43,8 @@ const RECIPES_RAW = [
     steps:['Cook quinoa 15 mins','Roast chickpeas','Prepare tahini dressing','Assemble and serve']
   },
   {
-    id:4, name:'Dal Tadka', image:'/images/recipes/dal-tadka.webp', emoji:'🍲', time:35, calories:290,
-    protein:16, carbs:42, fat:8, difficulty:'Easy', cuisine:'Indian',
+    id:4, name:'Dal Tadka', image:'/images/recipes/dal-tadka.webp', emoji:'🍲', time:35, calories:180,
+    protein:9, carbs:24, fat:6, difficulty:'Easy', cuisine:'Indian',
     tags:['Vegan','High Fiber','Budget'],
     color:'#FFD700', glow:'rgba(255,215,0,0.3)',
     ingredients:['1 cup Yellow Dal','Tomatoes','Onion','Ghee','Cumin','Turmeric'],

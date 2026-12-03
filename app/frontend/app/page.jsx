@@ -303,9 +303,9 @@ function AuthScanCard() {
       </div>
       <div style={{ fontWeight: 800, fontSize: '1.25rem', color: 'var(--auth-ink)' }}>Masala Dosa</div>
       <div className="nl-tnum" style={{ color: 'var(--auth-kcal)', fontWeight: 800, fontSize: '1.6rem', margin: '4px 0 16px', whiteSpace: 'nowrap' }}>
-        540 kcal
+        320 kcal
       </div>
-      {[['P', '18g', 50], ['C', '72g', 45], ['F', '21g', 47]].map(([k, g, w]) => (
+      {[['P', '8g', 10], ['C', '52g', 65], ['F', '9g', 25]].map(([k, g, w]) => (
         <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
           <span style={{ fontSize: '.85rem', color: 'var(--auth-macro-label)', width: 12 }}>{k}</span>
           <div style={{ flex: 1, height: 6, borderRadius: 99, background: 'var(--auth-track)' }}>

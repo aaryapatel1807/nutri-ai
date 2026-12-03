@@ -4,139 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import useIsMobile from '../../lib/useIsMobile'
 import api, { localDayString, localDayQuery } from '../../lib/api'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
-
-const MEAL_PLANS = [
-  {
-    id:1, name:'Muscle Building', emoji:'💪', duration:'8 weeks',
-    calories:2800, protein:210, carbs:320, fat:85,
-    difficulty:'Intermediate', goal:'Hypertrophy',
-    color:'#FFB020', glow:'rgba(255,176,32,0.3)',
-    tags:['High Protein','Calorie Surplus','Bulking'],
-    description:'Optimized macros for maximum muscle growth with clean calorie surplus',
-    meals:{
-      Monday:[
-        { time:'7:00 AM',  type:'Breakfast', name:'Protein Oatmeal Bowl',      cal:480, p:35, c:58, f:10, emoji:'🥣', ingredients:['1.5 cup oats','2 scoops whey','1 banana','30g almonds','1 tbsp honey'], prep:10 },
-        { time:'10:00 AM', type:'Snack',     name:'Greek Yogurt + Berries',    cal:220, p:22, c:28, f:3,  emoji:'🫐', ingredients:['200g greek yogurt','100g mixed berries','10g chia seeds'], prep:2 },
-        { time:'1:00 PM',  type:'Lunch',     name:'Chicken Rice Power Bowl',   cal:620, p:52, c:72, f:12, emoji:'🍗', ingredients:['200g chicken breast','1.5 cup brown rice','100g broccoli','1 tbsp olive oil','spices'], prep:25 },
-        { time:'4:00 PM',  type:'Pre-Workout',name:'Banana + Peanut Butter',   cal:280, p:8,  c:38, f:12, emoji:'🍌', ingredients:['2 bananas','2 tbsp peanut butter'], prep:2 },
-        { time:'7:00 PM',  type:'Dinner',    name:'Salmon + Sweet Potato',     cal:580, p:48, c:52, f:18, emoji:'🐟', ingredients:['200g salmon','200g sweet potato','1 cup spinach','lemon','garlic'], prep:30 },
-        { time:'9:00 PM',  type:'Night',     name:'Cottage Cheese + Walnuts',  cal:220, p:26, c:8,  f:11, emoji:'🧀', ingredients:['200g cottage cheese','30g walnuts','cinnamon'], prep:3 },
-      ],
-      Tuesday:[
-        { time:'7:00 AM',  type:'Breakfast', name:'Egg White Omelette',        cal:420, p:38, c:32, f:14, emoji:'🍳', ingredients:['5 egg whites','1 whole egg','50g spinach','50g mushroom','1 toast'], prep:15 },
-        { time:'10:00 AM', type:'Snack',     name:'Protein Shake + Apple',     cal:240, p:28, c:30, f:4,  emoji:'🥤', ingredients:['2 scoops protein','250ml milk','1 apple'], prep:3 },
-        { time:'1:00 PM',  type:'Lunch',     name:'Tuna Pasta Salad',          cal:580, p:48, c:65, f:10, emoji:'🍝', ingredients:['150g tuna','200g whole wheat pasta','vegetables','olive oil'], prep:20 },
-        { time:'4:00 PM',  type:'Pre-Workout',name:'Rice Cakes + Jam',         cal:200, p:4,  c:44, f:1,  emoji:'🍚', ingredients:['4 rice cakes','2 tbsp jam'], prep:2 },
-        { time:'7:00 PM',  type:'Dinner',    name:'Beef Stir Fry + Rice',      cal:640, p:50, c:68, f:16, emoji:'🥩', ingredients:['200g lean beef','1.5 cup rice','mixed vegetables','soy sauce'], prep:25 },
-        { time:'9:00 PM',  type:'Night',     name:'Casein Protein Pudding',    cal:200, p:30, c:10, f:3,  emoji:'🍮', ingredients:['1 scoop casein','200ml milk','cocoa'], prep:5 },
-      ],
-      Wednesday:[
-        { time:'7:00 AM',  type:'Breakfast', name:'Pancakes + Protein Syrup',  cal:500, p:36, c:62, f:12, emoji:'🥞', ingredients:['protein pancake mix','2 eggs','banana','protein syrup'], prep:15 },
-        { time:'10:00 AM', type:'Snack',     name:'Boiled Eggs + Avocado',     cal:260, p:18, c:6,  f:20, emoji:'🥑', ingredients:['3 boiled eggs','half avocado','salt pepper'], prep:10 },
-        { time:'1:00 PM',  type:'Lunch',     name:'Paneer Bhurji + Roti',      cal:560, p:36, c:58, f:18, emoji:'🫓', ingredients:['200g paneer','4 rotis','onion tomato','spices'], prep:20 },
-        { time:'4:00 PM',  type:'Pre-Workout',name:'Dates + Almonds',          cal:220, p:5,  c:40, f:8,  emoji:'🌴', ingredients:['8 dates','20g almonds'], prep:1 },
-        { time:'7:00 PM',  type:'Dinner',    name:'Grilled Chicken + Quinoa',  cal:600, p:54, c:56, f:14, emoji:'🍗', ingredients:['200g chicken','1 cup quinoa','roasted vegetables'], prep:30 },
-        { time:'9:00 PM',  type:'Night',     name:'Milk + Peanut Butter',      cal:220, p:14, c:18, f:10, emoji:'🥛', ingredients:['300ml whole milk','1 tbsp peanut butter'], prep:2 },
-      ],
-    }
-  },
-  {
-    id:2, name:'Fat Loss Shred', emoji:'🔥', duration:'12 weeks',
-    calories:1600, protein:180, carbs:140, fat:45,
-    difficulty:'Advanced', goal:'Fat Loss',
-    color:'#FF6B5E', glow:'rgba(255,107,94,0.3)',
-    tags:['Calorie Deficit','High Protein','Low Carb'],
-    description:'Aggressive fat loss while preserving lean muscle mass',
-    meals:{
-      Monday:[
-        { time:'7:00 AM',  type:'Breakfast', name:'Egg White + Spinach',      cal:220, p:28, c:8,  f:6,  emoji:'🍳', ingredients:['5 egg whites','100g spinach','1 tsp oil'], prep:10 },
-        { time:'10:00 AM', type:'Snack',     name:'Protein Shake',             cal:130, p:25, c:5,  f:2,  emoji:'🥤', ingredients:['1 scoop whey','water'], prep:1 },
-        { time:'1:00 PM',  type:'Lunch',     name:'Grilled Chicken Salad',     cal:320, p:42, c:18, f:10, emoji:'🥗', ingredients:['200g chicken','mixed greens','cucumber','olive oil dressing'], prep:15 },
-        { time:'4:00 PM',  type:'Snack',     name:'Cucumber + Hummus',         cal:120, p:6,  c:14, f:5,  emoji:'🥒', ingredients:['1 cucumber','60g hummus'], prep:3 },
-        { time:'7:00 PM',  type:'Dinner',    name:'Baked Cod + Veggies',       cal:380, p:48, c:28, f:10, emoji:'🐟', ingredients:['200g cod','200g mixed veg','spices'], prep:25 },
-        { time:'9:00 PM',  type:'Night',     name:'Casein + Berries',          cal:180, p:26, c:14, f:2,  emoji:'🫐', ingredients:['1 scoop casein','100g berries','water'], prep:3 },
-      ],
-      Tuesday:[
-        { time:'7:00 AM',  type:'Breakfast', name:'Greek Yogurt Parfait',      cal:240, p:24, c:22, f:6,  emoji:'🥛', ingredients:['200g 0% greek yogurt','50g granola','berries'], prep:5 },
-        { time:'10:00 AM', type:'Snack',     name:'Almonds + Green Tea',       cal:100, p:4,  c:4,  f:8,  emoji:'🍵', ingredients:['20g almonds','green tea'], prep:2 },
-        { time:'1:00 PM',  type:'Lunch',     name:'Tuna Lettuce Wraps',        cal:280, p:38, c:12, f:8,  emoji:'🥬', ingredients:['150g tuna','lettuce cups','tomato','mustard'], prep:10 },
-        { time:'4:00 PM',  type:'Snack',     name:'Protein Bar',               cal:180, p:20, c:18, f:5,  emoji:'🍫', ingredients:['1 protein bar (low sugar)'], prep:0 },
-        { time:'7:00 PM',  type:'Dinner',    name:'Turkey Mince Bowl',         cal:380, p:46, c:22, f:12, emoji:'🍲', ingredients:['200g turkey mince','vegetables','tomato sauce'], prep:20 },
-        { time:'9:00 PM',  type:'Night',     name:'Herbal Tea',                cal:5,   p:0,  c:1,  f:0,  emoji:'🍵', ingredients:['herbal tea','hot water'], prep:3 },
-      ],
-    }
-  },
-  {
-    id:3, name:'Vegetarian Power', emoji:'🥦', duration:'6 weeks',
-    calories:2200, protein:140, carbs:280, fat:65,
-    difficulty:'Beginner', goal:'Maintenance + Health',
-    color:'#B5E5F2', glow:'rgba(253,186,116,0.3)',
-    tags:['Vegetarian','Plant Based','High Fiber'],
-    description:'Complete plant-based nutrition with all essential amino acids',
-    meals:{
-      Monday:[
-        { time:'8:00 AM',  type:'Breakfast', name:'Tofu Scramble + Toast',     cal:380, p:28, c:42, f:12, emoji:'🍳', ingredients:['200g firm tofu','2 slices whole grain toast','spinach','turmeric'], prep:15 },
-        { time:'11:00 AM', type:'Snack',     name:'Mixed Nuts + Fruit',        cal:220, p:6,  c:28, f:12, emoji:'🥜', ingredients:['30g mixed nuts','1 apple','1 orange'], prep:2 },
-        { time:'2:00 PM',  type:'Lunch',     name:'Lentil Dal + Brown Rice',   cal:520, p:22, c:88, f:8,  emoji:'🍲', ingredients:['200g lentils','1.5 cup brown rice','tomatoes','spices'], prep:30 },
-        { time:'5:00 PM',  type:'Snack',     name:'Smoothie Bowl',             cal:280, p:12, c:52, f:6,  emoji:'🫐', ingredients:['banana','berries','plant protein','granola','seeds'], prep:8 },
-        { time:'8:00 PM',  type:'Dinner',    name:'Paneer Tikka + Roti',       cal:480, p:32, c:46, f:18, emoji:'🧀', ingredients:['200g paneer','3 rotis','bell peppers','spices'], prep:25 },
-        { time:'10:00 PM', type:'Night',     name:'Golden Milk',               cal:160, p:8,  c:18, f:6,  emoji:'🥛', ingredients:['300ml plant milk','turmeric','ginger','honey'], prep:5 },
-      ],
-    }
-  },
-  {
-    id:4, name:'Keto Performance', emoji:'⚡', duration:'4 weeks',
-    calories:2000, protein:160, carbs:40, fat:145,
-    difficulty:'Advanced', goal:'Ketosis + Energy',
-    color:'#FFD700', glow:'rgba(255,215,0,0.3)',
-    tags:['Keto','Zero Carb','Fat Adapted'],
-    description:'Ultra-low carb ketogenic diet for metabolic flexibility and mental clarity',
-    meals:{
-      Monday:[
-        { time:'9:00 AM',  type:'Breakfast', name:'Bulletproof Coffee + Eggs', cal:480, p:22, c:2,  f:42, emoji:'☕', ingredients:['2 cups coffee','2 tbsp MCT oil','2 tbsp butter','3 eggs'], prep:10 },
-        { time:'1:00 PM',  type:'Lunch',     name:'Bacon Avocado Salad',       cal:520, p:28, c:8,  f:44, emoji:'🥑', ingredients:['100g bacon','1 avocado','mixed greens','olive oil dressing'], prep:15 },
-        { time:'4:00 PM',  type:'Snack',     name:'Cheese + Pepperoni',        cal:280, p:18, c:2,  f:22, emoji:'🧀', ingredients:['60g cheddar','60g pepperoni'], prep:2 },
-        { time:'7:00 PM',  type:'Dinner',    name:'Ribeye Steak + Butter',     cal:680, p:52, c:0,  f:52, emoji:'🥩', ingredients:['250g ribeye','2 tbsp butter','garlic','rosemary'], prep:20 },
-        { time:'9:00 PM',  type:'Night',     name:'Macadamia Nuts',            cal:200, p:2,  c:4,  f:20, emoji:'🥜', ingredients:['40g macadamia nuts'], prep:0 },
-      ],
-    }
-  },
-  {
-    id:5, name:'Indian Fusion', emoji:'🇮🇳', duration:'4 weeks',
-    calories:2100, protein:120, carbs:260, fat:68,
-    difficulty:'Beginner', goal:'Balanced Health',
-    color:'#9DCE2C', glow:'rgba(157,206,44,0.3)',
-    tags:['Indian','Balanced','Cultural'],
-    description:'Traditional Indian meals optimized for complete nutrition and fitness',
-    meals:{
-      Monday:[
-        { time:'7:30 AM',  type:'Breakfast', name:'Poha + Sprouts',            cal:340, p:14, c:58, f:8,  emoji:'🌾', ingredients:['1.5 cup poha','50g sprouts','onion','lemon','coriander'], prep:15 },
-        { time:'10:30 AM', type:'Snack',     name:'Buttermilk + Dry Fruits',   cal:180, p:8,  c:22, f:6,  emoji:'🥛', ingredients:['300ml buttermilk','20g mixed dry fruits'], prep:3 },
-        { time:'1:30 PM',  type:'Lunch',     name:'Rajma + Jeera Rice',        cal:560, p:22, c:94, f:8,  emoji:'🍛', ingredients:['200g rajma','1.5 cup rice','tomato gravy','jeera'], prep:40 },
-        { time:'4:30 PM',  type:'Snack',     name:'Chana Chaat',               cal:240, p:12, c:38, f:4,  emoji:'🫘', ingredients:['100g boiled chana','onion','tomato','chaat masala'], prep:8 },
-        { time:'7:30 PM',  type:'Dinner',    name:'Dal Tadka + 3 Rotis',       cal:480, p:20, c:72, f:12, emoji:'🍲', ingredients:['200g yellow dal','3 rotis','ghee','cumin','garlic'], prep:30 },
-        { time:'9:30 PM',  type:'Night',     name:'Turmeric Doodh',            cal:180, p:8,  c:20, f:6,  emoji:'🥛', ingredients:['300ml milk','turmeric','black pepper','honey'], prep:5 },
-      ],
-    }
-  },
-  {
-    id:6, name:'Intermittent Fasting 16:8', emoji:'⏰', duration:'8 weeks',
-    calories:2000, protein:150, carbs:220, fat:65,
-    difficulty:'Intermediate', goal:'Fat Loss + Longevity',
-    color:'#A78BFA', glow:'rgba(167,139,250,0.3)',
-    tags:['IF','Time Restricted','Autophagy'],
-    description:'Eating window 12pm-8pm for metabolic health and sustainable fat loss',
-    meals:{
-      Monday:[
-        { time:'12:00 PM', type:'Break Fast', name:'Massive Protein Smoothie',  cal:480, p:48, c:52, f:12, emoji:'🥤', ingredients:['2 scoops protein','banana','oats','peanut butter','milk'], prep:5 },
-        { time:'2:30 PM',  type:'Lunch',     name:'Chicken Burrito Bowl',      cal:620, p:52, c:72, f:15, emoji:'🌯', ingredients:['200g chicken','rice','black beans','guac','salsa'], prep:20 },
-        { time:'5:00 PM',  type:'Snack',     name:'Protein Bar + Coffee',      cal:220, p:24, c:20, f:6,  emoji:'☕', ingredients:['protein bar','black coffee'], prep:2 },
-        { time:'7:30 PM',  type:'Dinner',    name:'Beef + Vegetables + Potato',cal:580, p:48, c:58, f:18, emoji:'🥩', ingredients:['200g beef','400g mixed veg','200g potato'], prep:35 },
-        { time:'7:45 PM',  type:'Dessert',   name:'Dark Chocolate + Berries',  cal:180, p:4,  c:22, f:10, emoji:'🍫', ingredients:['40g 85% dark chocolate','100g berries'], prep:1 },
-      ],
-    }
-  },
-]
+import { MEAL_PLANS } from '../../lib/meal-plans'
 
 const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 const MEAL_TYPES = ['All','Breakfast','Lunch','Dinner','Snack','Pre-Workout','Night']
@@ -191,14 +59,20 @@ const GROCERY_LIST = {
   ],
 }
 
-const MACRO_TARGETS = {
-  'Muscle Building': { cal:2800, p:210, c:320, f:85 },
-  'Fat Loss Shred':  { cal:1600, p:180, c:140, f:45 },
-  'Vegetarian':      { cal:2200, p:140, c:280, f:65 },
-  'Keto':            { cal:2000, p:160, c:40,  f:145 },
-  'Indian Fusion':   { cal:2100, p:120, c:260, f:68 },
-  'IF 16:8':         { cal:2000, p:150, c:220, f:65 },
+// Macro-calculator presets are the meal-plan headers themselves (Turn 12):
+// each plan's calories/protein/carbs/fat is the recomputed mean of its 7
+// day-menus in lib/meal-plans.js, so the calculator can never disagree with
+// the plans. Keys are the calculator's goal labels.
+const MACRO_TARGET_PLAN = {
+  'Muscle Building': 1, 'Fat Loss Shred': 2, 'Vegetarian': 3,
+  'Keto': 4, 'Indian Fusion': 5, 'IF 16:8': 6,
 }
+const MACRO_TARGETS = Object.fromEntries(
+  Object.entries(MACRO_TARGET_PLAN).map(([label, id]) => {
+    const plan = MEAL_PLANS.find((x) => x.id === id)
+    return [label, { cal: plan.calories, p: plan.protein, c: plan.carbs, f: plan.fat }]
+  }),
+)
 
 export default function MealPlanPage() {
   const isMobile = useIsMobile()
@@ -336,9 +210,10 @@ export default function MealPlanPage() {
   }
 
   const macroTarget = MACRO_TARGETS[activeMacroGoal] || MACRO_TARGETS['Muscle Building']
-  // The preset macros add up to more than the stated target (e.g. 210g P +
-  // 320g C + 85g F = 2,885 kcal, not 2,800). Every % on this tab uses the
-  // macro sum as its denominator, so list and donut can never disagree.
+  // Header calories are the rounded mean of the plan's 7 day-menus while the
+  // macro grams are their own rounded means, so P*4+C*4+F*9 can sit a few kcal
+  // off the header. Every % on this tab uses the macro sum as its denominator,
+  // so list and donut can never disagree.
   const macroSumKcal = macroTarget.p * 4 + macroTarget.c * 4 + macroTarget.f * 9
 
   return (
