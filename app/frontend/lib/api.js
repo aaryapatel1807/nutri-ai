@@ -101,6 +101,7 @@ export const auth = {
   register: (data) => api.post('/api/auth/register', data),
   login: (data) => api.post('/api/auth/login', data),
   demoLogin: () => api.post('/api/auth/demo', {}),
+  resetDemo: () => api.post('/api/auth/demo/reset', {}),
   refresh: (refreshToken) => api.post('/api/auth/refresh', { refreshToken }),
   forgotPassword: (email) => api.post('/api/auth/forgot-password', { email }),
   resetPassword: (token, newPassword) => api.post('/api/auth/reset-password', { token, newPassword }),
@@ -207,6 +208,17 @@ export const ml = {
 }
 
 // ─── Convenience helpers used across pages ────────────────────────────────────
+
+// A demo account is any guest account minted by POST /api/auth/demo:
+// demo+<random>@nutriai.app (new, private per guest) or the legacy shared
+// demo@nutriai.app. Used to skip onboarding and to gate the demo reset.
+export const isDemoUser = (u) => {
+  if (!u) return false
+  if (u.isDemo) return true
+  const email = String(u.email || '')
+  if (/^demo(\+[^@]*)?@nutriai\.app$/i.test(email)) return true
+  return u.name === 'Demo Guest'
+}
 
 export const getCurrentUser = auth.getCurrentUser
 

@@ -7,7 +7,7 @@ import {
   Dumbbell, Sparkles, CalendarDays, ArrowRight, ArrowUpRight, Zap, Target, TrendingUp, Scale
 } from 'lucide-react'
 import CountUp from 'react-countup'
-import api, { getCurrentUser, getTodayNutrition, getWeeklyNutrition, getUserXP, badges } from '../../lib/api'
+import api, { getCurrentUser, getTodayNutrition, getWeeklyNutrition, getUserXP, badges, isDemoUser } from '../../lib/api'
 import useIsMobile from '../../lib/useIsMobile'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 import LogWeight from '@/components/shared/LogWeight'
@@ -154,8 +154,7 @@ export default function Dashboard() {
           const me = meData.value
           let onboardedLocally = false
           try { onboardedLocally = localStorage.getItem('nutriai_onboarded') === '1' } catch {}
-          const isDemo = me.email === 'demo@nutriai.app' || me.name === 'Demo Guest'
-          if (!isDemo && !onboardedLocally && (!me.height || !me.weight || !me.fitnessGoal)) {
+          if (!isDemoUser(me) && !onboardedLocally && (!me.height || !me.weight || !me.fitnessGoal)) {
             window.location.href = '/onboarding'
             return
           }

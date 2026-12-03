@@ -578,7 +578,7 @@ function AuthChapter() {
               {loading ? 'Opening demo…' : 'Try demo — no sign-up needed'}
             </button>
             <p style={{ textAlign: 'center', color: 'var(--auth-sub)', fontSize: '.78rem', margin: '10px 0 0' }}>
-              Demo uses a shared guest account — logs may be visible to other guests.
+              Demo opens a fresh private guest account — nothing you log is shared with other guests. You can reset it anytime from your profile.
             </p>
 
             <p style={{ textAlign: 'center', color: 'var(--auth-sub)', fontSize: '.9rem', margin: '18px 0 0', whiteSpace: 'nowrap' }}>

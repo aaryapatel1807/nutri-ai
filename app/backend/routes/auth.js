@@ -133,36 +133,115 @@ router.post('/login', authLimiter, async (req, res) => {
 })
 
 // DEMO LOGIN — one-tap guest access, no name/email/password required.
-// Uses a single shared demo account (demo@nutriai.app) so guests can try
-// the product and run queries immediately. The account is created on first
-// use with a random bcrypt password nobody knows, and seeded with sensible
-// default goals so the dashboard is not empty. Note: the demo account is
-// SHARED — logs created by one guest are visible to the next, which is
-// disclosed on the sign-in card.
-const DEMO_EMAIL = 'demo@nutriai.app'
+//
+// Each tap mints a FRESH, private demo account (demo+<random>@nutriai.app)
+// instead of sharing one account between all guests. The old shared account
+// (demo@nutriai.app) leaked one guest's meals/workouts into the next guest's
+// dashboard — that is fixed by isolation: a guest only ever sees their own
+// logs. The account is seeded with sample meals/workout/water/sleep/weight
+// (values match the in-app food database) so the dashboard is not empty, and
+// the guest can wipe it back to that sample state at any time via
+// POST /demo/reset. Stale demo accounts (> 7 days old) are deleted on login,
+// so throwaway accounts do not pile up in the database.
+const DEMO_EMAIL = 'demo@nutriai.app' // legacy shared account — still recognised, never minted again
+const DEMO_EMAIL_RE = /^demo(\+[^@]*)?@nutriai\.app$/i
+const isDemoEmail = (email) => DEMO_EMAIL_RE.test(String(email || ''))
+const DEMO_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+// Sample data for a fresh demo account. Macros match lib/foods-db.js so the
+// demo never shows a different number for the same dish elsewhere in the app.
+async function seedDemoData(userId) {
+  const now = new Date()
+  const at = (daysAgo, hour) => {
+    const d = new Date(now)
+    d.setDate(d.getDate() - daysAgo)
+    d.setHours(hour, 0, 0, 0)
+    return d
+  }
+  await prisma.meal.createMany({
+    data: [
+      { userId, name: 'Dal Tadka (1 bowl)', calories: 180, protein: 9, carbs: 24, fat: 6, mealType: 'Lunch', date: at(0, 13) },
+      { userId, name: 'Jeera Rice (1 bowl)', calories: 205, protein: 4, carbs: 44, fat: 1, mealType: 'Lunch', date: at(0, 13) },
+      { userId, name: 'Roti (2 pieces)', calories: 180, protein: 5, carbs: 36, fat: 2, mealType: 'Dinner', date: at(0, 20) },
+      { userId, name: 'Dal Rice (1 plate)', calories: 380, protein: 14, carbs: 72, fat: 4, mealType: 'Lunch', date: at(1, 13) },
+    ],
+  })
+  await prisma.workout.create({
+    data: {
+      userId,
+      name: 'Upper Body Strength',
+      duration: 45,
+      calories: 320,
+      category: 'Strength',
+      completedAt: at(1, 18),
+      exercises: { create: [
+        { name: 'Push Ups', sets: 4, reps: 12 },
+        { name: 'Dumbbell Rows', sets: 3, reps: 10 },
+        { name: 'Shoulder Press', sets: 3, reps: 10 },
+      ] },
+    },
+  })
+  await prisma.waterLog.createMany({
+    data: [8, 11, 14, 17, 20].map(h => ({ userId, amountMl: 250, date: at(0, h) })),
+  })
+  await prisma.sleepLog.create({
+    data: { userId, date: at(1, 0), hours: 7.5, quality: 4 },
+  })
+  await prisma.weightLog.createMany({
+    data: [
+      { userId, weight: 70.4, date: at(7, 8) },
+      { userId, weight: 70.0, date: at(0, 8) },
+    ],
+  })
+}
+
+// Delete everything a demo user created (but NOT their refresh tokens —
+// wiping must not log them out mid-session). Used by POST /demo/reset.
+async function wipeDemoData(userId) {
+  await prisma.$transaction([
+    prisma.meal.deleteMany({ where: { userId } }),
+    prisma.workout.deleteMany({ where: { userId } }),
+    prisma.waterLog.deleteMany({ where: { userId } }),
+    prisma.weightLog.deleteMany({ where: { userId } }),
+    prisma.sleepLog.deleteMany({ where: { userId } }),
+    prisma.post.deleteMany({ where: { userId } }),
+    prisma.recipe.deleteMany({ where: { userId } }),
+    prisma.chatMessage.deleteMany({ where: { userId } }),
+    prisma.userBadge.deleteMany({ where: { userId } }),
+    prisma.connectedAccount.deleteMany({ where: { userId } }),
+    prisma.aiUsage.deleteMany({ where: { userId } }),
+  ])
+}
+
 router.post('/demo', authLimiter, async (req, res) => {
   try {
-    let user = await prisma.user.findFirst({
-      where: { email: { equals: DEMO_EMAIL, mode: 'insensitive' } },
-    })
+    // Best-effort cleanup of demo accounts older than 7 days (cascade
+    // deletes all their rows). Never fails the login if it errors.
+    prisma.user.deleteMany({
+      where: { email: { startsWith: 'demo+' }, createdAt: { lt: new Date(Date.now() - DEMO_TTL_MS) } },
+    }).catch(() => {})
 
-    if (!user) {
-      const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
-      user = await prisma.user.create({
-        data: {
-          name: 'Demo Guest',
-          email: DEMO_EMAIL,
-          password: randomPassword,
-          fitnessGoal: 'general-health',
-          dietType: 'balanced',
-          activityLevel: 'moderate',
-          calorieGoal: 2000,
-          proteinGoal: 150,
-          carbGoal: 250,
-          fatGoal: 65,
-        },
-      })
-    }
+    const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
+    const user = await prisma.user.create({
+      data: {
+        name: 'Demo Guest',
+        email: `demo+${crypto.randomBytes(6).toString('hex')}@nutriai.app`,
+        password: randomPassword,
+        height: 175,
+        weight: 70,
+        targetWeight: 65,
+        fitnessGoal: 'general-health',
+        dietType: 'balanced',
+        activityLevel: 'moderate',
+        calorieGoal: 2000,
+        proteinGoal: 150,
+        carbGoal: 250,
+        fatGoal: 65,
+      },
+    })
+    // Seeding is best-effort: a demo with no sample data is still a valid
+    // private demo; the login must not fail because a seed row did.
+    await seedDemoData(user.id).catch(err => console.error('Demo seed failed:', err.message))
 
     const refreshToken = await issueRefreshToken(user.id)
     const { password: _pw, ...safeUser } = user
@@ -170,6 +249,23 @@ router.post('/demo', authLimiter, async (req, res) => {
   } catch (err) {
     console.error('Demo login error:', err.message)
     res.status(500).json({ error: 'Demo login failed' })
+  }
+})
+
+// DEMO RESET — wipe a demo account back to its fresh sample state. Only
+// demo accounts may call this; real users get 403.
+router.post('/demo/reset', authMiddleware, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.userId } })
+    if (!user || !isDemoEmail(user.email)) {
+      return res.status(403).json({ error: 'Only demo accounts can be reset' })
+    }
+    await wipeDemoData(user.id)
+    await seedDemoData(user.id)
+    res.json({ ok: true, message: 'Demo reset to its sample data' })
+  } catch (err) {
+    console.error('Demo reset error:', err.message)
+    res.status(500).json({ error: 'Demo reset failed' })
   }
 })
 

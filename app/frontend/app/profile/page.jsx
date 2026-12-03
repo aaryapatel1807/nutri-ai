@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import useIsMobile from '../../lib/useIsMobile'
 import { useTheme } from '../../components/shared/ThemeContext'
-import api, { auth } from '../../lib/api'
+import api, { auth, isDemoUser } from '../../lib/api'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 import LogWeight from '@/components/shared/LogWeight'
 
@@ -279,6 +279,27 @@ export default function ProfilePage() {
     } catch { setWeightHistory([]) }
   }
 
+  const handleResetDemo = async () => {
+    if (!resetDemoArmed) {
+      setResetDemoArmed(true)
+      setResetDemoMsg('Tap again to confirm — this wipes everything you logged in this demo and restores the sample data.')
+      setTimeout(() => setResetDemoArmed(false), 5000)
+      return
+    }
+    setResettingDemo(true)
+    setResetDemoMsg('')
+    try {
+      await auth.resetDemo()
+      setResetDemoMsg('Demo reset — reloading with the fresh sample data…')
+      setTimeout(() => window.location.reload(), 1200)
+    } catch (e) {
+      setResetDemoMsg(e?.response?.data?.error || 'Reset failed — please try again.')
+      setResetDemoArmed(false)
+    } finally {
+      setResettingDemo(false)
+    }
+  }
+
   // Hydrate from the real backend profile (falls back to cached identity)
   useEffect(() => {
     const applyUser = (u) => {
@@ -404,6 +425,9 @@ export default function ProfilePage() {
   const [saveError, setSaveError] = useState('')
   const [exporting, setExporting] = useState(false)
   const [exportMsg, setExportMsg] = useState('')
+  const [resetDemoMsg, setResetDemoMsg] = useState('')
+  const [resetDemoArmed, setResetDemoArmed] = useState(false)
+  const [resettingDemo, setResettingDemo] = useState(false)
 
   // Real data export: fetch the user's own records from existing endpoints
   // and download them as one JSON file. Nothing leaves the device except the
@@ -886,6 +910,31 @@ export default function ProfilePage() {
                           }}
                         >{exporting ? '…' : 'Export'}</motion.button>
                       </div>
+                      {isDemoUser(profile) && (
+                        <div style={{
+                          display:'flex', justifyContent:'space-between', alignItems:'center',
+                          padding:'10px 0', borderBottom:'1px solid var(--border)',
+                        }}>
+                          <div>
+                            <div style={{ color:'var(--text-faint)', fontSize:'0.82rem', fontWeight:600 }}>Reset Demo Data</div>
+                            <div style={{ color:'#4B5563', fontSize:'0.72rem' }}>Wipe everything you logged in this demo and restore the sample data</div>
+                            {resetDemoMsg && <div style={{ color: resetDemoMsg.startsWith('Demo reset') ? '#9DCE2C' : '#FFB020', fontSize:'0.72rem', marginTop:'4px' }}>{resetDemoMsg}</div>}
+                          </div>
+                          <motion.button
+                            whileHover={{ scale:1.05 }}
+                            whileTap={{ scale:0.95 }}
+                            disabled={resettingDemo}
+                            onClick={handleResetDemo}
+                            style={{
+                              background: resetDemoArmed ? '#EF4444' : 'transparent',
+                              border:'1px solid rgba(239,68,68,0.4)',
+                              borderRadius:'8px', padding:'5px 14px',
+                              color: resetDemoArmed ? '#fff' : '#EF4444', cursor: resettingDemo ? 'wait' : 'pointer', fontSize:'0.75rem', fontWeight:600,
+                              opacity: resettingDemo ? 0.6 : 1, whiteSpace:'nowrap',
+                            }}
+                          >{resettingDemo ? 'Resetting…' : resetDemoArmed ? 'Tap to confirm' : 'Reset demo'}</motion.button>
+                        </div>
+                      )}
                       {[
                         { label:'Reset All Data',   desc:'Wipe your logged meals & workouts' },
                         { label:'Delete Account',   desc:'Permanently remove your account' },
