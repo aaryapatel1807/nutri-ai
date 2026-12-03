@@ -123,3 +123,41 @@ describe('mailer with Brevo configured', () => {
     assert.match(body.textContent, new RegExp(`reset-password\\?token=${TOKEN}`))
   })
 })
+
+describe('Turn 14 — verification email (same provider, same fail-closed rules)', () => {
+  it('rejects with EMAIL_NOT_CONFIGURED and sends nothing when no provider is set', async () => {
+    stubFetch()
+    await assert.rejects(
+      mailer.sendVerificationEmail('a@example.com', TOKEN),
+      (e) => e.code === 'EMAIL_NOT_CONFIGURED',
+    )
+    assert.equal(fetchCalls.length, 0)
+  })
+
+  it('POSTs to api.resend.com with a verify-email link — and logs nothing', async () => {
+    process.env.RESEND_API_KEY = 're_test_key'
+    stubFetch()
+    const restore = captureConsole()
+    try {
+      await mailer.sendVerificationEmail('a@example.com', TOKEN)
+    } finally { restore() }
+    assert.equal(fetchCalls.length, 1)
+    assert.equal(fetchCalls[0].url, 'https://api.resend.com/emails')
+    const body = JSON.parse(fetchCalls[0].opts.body)
+    assert.deepEqual(body.to, ['a@example.com'])
+    assert.match(body.subject, /verify/i)
+    assert.match(body.text, new RegExp(`verify-email\\?token=${TOKEN}`))
+    assert.match(body.text, /24 hours/)
+    assert.ok(!logged.join('\n').includes(TOKEN), 'raw token leaked to console')
+  })
+
+  it('falls back to Brevo when only its key is set', async () => {
+    process.env.BREVO_API_KEY = 'brevo_test_key'
+    stubFetch()
+    await mailer.sendVerificationEmail('a@example.com', TOKEN)
+    assert.equal(fetchCalls.length, 1)
+    assert.equal(fetchCalls[0].url, 'https://api.brevo.com/v3/smtp/email')
+    const body = JSON.parse(fetchCalls[0].opts.body)
+    assert.match(body.textContent, new RegExp(`verify-email\\?token=${TOKEN}`))
+  })
+})

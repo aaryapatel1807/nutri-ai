@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import useIsMobile from '../../lib/useIsMobile'
 import { useTheme } from '../../components/shared/ThemeContext'
-import api, { auth, isDemoUser } from '../../lib/api'
+import api, { auth, isDemoUser, weight as weightApi } from '../../lib/api'
 import { mifflinBmr, mifflinTdee, calorieFloorKcal, safetyGate, bmiOf } from '../../lib/nutrition'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 import LogWeight from '@/components/shared/LogWeight'
@@ -276,10 +276,50 @@ export default function ProfilePage() {
       const r = await api.get('/api/weight/history')
       const logs = Array.isArray(r.data) ? r.data : []
       setWeightHistory(logs.slice(-10).map(l => ({
+        id: l.id,
         date: new Date(l.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
         w: l.weight,
       })))
     } catch { setWeightHistory([]) }
+  }
+
+  // Turn 14 — weight entries are editable + deletable (the DELETE endpoint
+  // existed since Turn 4 but no button ever called it, and there was no
+  // edit at all). Delete is two-tap; edit is inline. Both refresh the
+  // trend; the backend re-points the profile weight at the newest log.
+  const [editingWeightId, setEditingWeightId] = useState(null)
+  const [editWeightValue, setEditWeightValue] = useState('')
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
+  const [weightActionMsg, setWeightActionMsg] = useState('')
+  const [weightActionBusy, setWeightActionBusy] = useState(false)
+
+  const saveWeightEdit = async (id) => {
+    const kg = Number(editWeightValue)
+    if (!Number.isFinite(kg) || kg < 30 || kg > 300) {
+      setWeightActionMsg('Enter a weight between 30 and 300 kg.')
+      return
+    }
+    setWeightActionBusy(true); setWeightActionMsg('')
+    try {
+      await weightApi.update(id, kg)
+      setEditingWeightId(null); setConfirmDeleteId(null)
+      setWeightActionMsg(`Updated — ${kg} kg saved.`)
+      await loadWeightHistory()
+    } catch (e) {
+      setWeightActionMsg(e.response?.data?.error || 'Could not update that entry — try again.')
+    } finally { setWeightActionBusy(false) }
+  }
+
+  const deleteWeightEntry = async (id) => {
+    setWeightActionBusy(true); setWeightActionMsg('')
+    try {
+      await weightApi.remove(id)
+      setConfirmDeleteId(null)
+      setWeightActionMsg('Entry deleted.')
+      await loadWeightHistory()
+    } catch (e) {
+      setWeightActionMsg(e.response?.data?.error || 'Could not delete that entry — try again.')
+    } finally { setWeightActionBusy(false) }
   }
 
   const handleResetDemo = async () => {
@@ -323,6 +363,7 @@ export default function ProfilePage() {
         height: u.height ?? null,
         weight: u.weight ?? null,
         targetWeight: u.targetWeight ?? null,
+        targetWeightPace: u.targetWeightPace ?? null,
         bodyFat: u.bodyFat ?? null,
         muscle: u.muscleMass ?? null,
         goal: u.fitnessGoal || '',
@@ -1228,6 +1269,46 @@ export default function ProfilePage() {
                       <div key={d.date + i} style={{ color:'var(--text-muted)', fontSize:'0.68rem', flex:1, textAlign:'center' }}>{d.date}</div>
                     ))}
                   </div>
+                  {/* Turn 14 — edit / delete past entries. A typo'd weigh-in
+                      used to be permanent: the delete endpoint existed but no
+                      button called it, and there was no edit at all. */}
+                  <div style={{ marginTop:'16px', borderTop:'1px solid var(--border)', paddingTop:'12px' }}>
+                    <div style={{ color:'var(--text-muted)', fontSize:'0.72rem', fontWeight:700, letterSpacing:'.08em', marginBottom:'8px' }}>ENTRIES — TAP TO CORRECT</div>
+                    {[...weightHistory].reverse().map((d) => (
+                      <div key={d.id || d.date} style={{ display:'flex', alignItems:'center', gap:'8px', padding:'6px 0', borderBottom:'1px solid var(--border)' }}>
+                        <span style={{ color:'var(--text-primary)', fontSize:'0.85rem', fontWeight:600, minWidth:'70px' }}>{d.w} kg</span>
+                        <span style={{ color:'var(--text-muted)', fontSize:'0.8rem', flex:1 }}>{d.date}</span>
+                        {editingWeightId === d.id ? (
+                          <>
+                            <input
+                              type="number" step="0.1" min="30" max="300" aria-label="Corrected weight in kilograms"
+                              value={editWeightValue}
+                              onChange={(e) => setEditWeightValue(e.target.value)}
+                              onKeyDown={(e) => { if (e.key === 'Enter') saveWeightEdit(d.id) }}
+                              disabled={weightActionBusy}
+                              style={{ width:'80px', padding:'6px 8px', background:'var(--border)', border:'1px solid var(--border)', borderRadius:'8px', color:'var(--text-primary)', fontSize:'0.85rem', outline:'none' }}
+                            />
+                            <button onClick={() => saveWeightEdit(d.id)} disabled={weightActionBusy} style={{ border:'none', background:'none', color:'#7AA81E', fontSize:'0.8rem', fontWeight:700, cursor:'pointer' }}>Save</button>
+                            <button onClick={() => { setEditingWeightId(null); setConfirmDeleteId(null) }} style={{ border:'none', background:'none', color:'var(--text-muted)', fontSize:'0.8rem', cursor:'pointer' }}>Cancel</button>
+                          </>
+                        ) : confirmDeleteId === d.id ? (
+                          <>
+                            <span style={{ color:'#FF6B5E', fontSize:'0.8rem' }}>Delete this entry?</span>
+                            <button onClick={() => deleteWeightEntry(d.id)} disabled={weightActionBusy} style={{ border:'none', background:'none', color:'#FF6B5E', fontSize:'0.8rem', fontWeight:700, cursor:'pointer' }}>Delete</button>
+                            <button onClick={() => setConfirmDeleteId(null)} style={{ border:'none', background:'none', color:'var(--text-muted)', fontSize:'0.8rem', cursor:'pointer' }}>Keep</button>
+                          </>
+                        ) : (
+                          <>
+                            <button onClick={() => { setEditingWeightId(d.id); setEditWeightValue(String(d.w)); setConfirmDeleteId(null); setWeightActionMsg('') }} style={{ border:'none', background:'none', color:'var(--text-muted)', fontSize:'0.8rem', cursor:'pointer' }}>✏️ Edit</button>
+                            <button onClick={() => { setConfirmDeleteId(d.id); setEditingWeightId(null); setWeightActionMsg('') }} style={{ border:'none', background:'none', color:'var(--text-muted)', fontSize:'0.8rem', cursor:'pointer' }}>🗑️ Delete</button>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                    {weightActionMsg && (
+                      <div style={{ fontSize:'0.78rem', marginTop:'8px', color: weightActionMsg.startsWith('Enter') || weightActionMsg.startsWith('Could') ? '#FF6B5E' : '#7AA81E' }}>{weightActionMsg}</div>
+                    )}
+                  </div>
                   </>
                   )}
                 </div>
@@ -1244,6 +1325,19 @@ export default function ProfilePage() {
                   {/* Fitness Goal */}
                   <div style={{ ...card, padding:'28px' }}>
                     <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.05rem', fontWeight:700, margin:'0 0 16px' }}>🎯 Fitness Goal</h3>
+                    {/* Turn 14 — the pace chosen in onboarding step 6, shown
+                        next to the target it drives. Read-only here; re-run
+                        onboarding (or edit target weight above) to change it. */}
+                    {profile.targetWeightPace ? (
+                      <div style={{ color:'var(--text-muted)', fontSize:'0.85rem', marginBottom:'14px' }}>
+                        Target {profile.targetWeight ?? '—'} kg at <b style={{ color:'var(--text-primary)' }}>{profile.targetWeightPace} kg/week</b>
+                        {profile.targetWeight && profile.weight ? ` · ~${Math.max(1, Math.round(Math.abs(profile.targetWeight - profile.weight) / profile.targetWeightPace))} weeks to go` : ''}
+                      </div>
+                    ) : profile.targetWeight ? (
+                      <div style={{ color:'var(--text-muted)', fontSize:'0.85rem', marginBottom:'14px' }}>
+                        Target {profile.targetWeight} kg · maintaining (no pace set)
+                      </div>
+                    ) : null}
                     <div style={{ display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:'8px' }}>
                       {FITNESS_GOALS.map(g => (
                         <motion.button key={g}

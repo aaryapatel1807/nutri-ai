@@ -6,7 +6,8 @@ const jwt = require('jsonwebtoken')
 const { authMiddleware, rateLimitMiddleware } = require('../middleware/auth.middleware')
 const { prisma } = require('../prisma.config')
 const { hashToken } = require('../utils/tokenCrypto')
-const { sendPasswordResetEmail, isEmailConfigured } = require('../utils/mailer')
+const { sendPasswordResetEmail, sendVerificationEmail, isEmailConfigured } = require('../utils/mailer')
+const { computeTargets } = require('../utils/nutrition')
 const { validateWeight, WATER_GOAL_MIN_L, WATER_GOAL_MAX_L } = require('../utils/limits')
 
 // Stricter limits on the credential endpoints (brute-force protection)
@@ -16,6 +17,42 @@ const resetRequestLimiter = rateLimitMiddleware(5, 60 * 60 * 1000)
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD_LEN = 10
+
+// Turn 14 — email verification tokens live 24h (inboxes are slower than
+// reset flows). issueVerificationEmail is best-effort by design: signup
+// must never fail because verification setup did — but it is FAIL-CLOSED,
+// so a user is only ever marked verified by GET /verify-email presenting
+// a valid token, never because an email "would have" been sent.
+const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
+async function issueVerificationEmail(user) {
+  try {
+    if (!isEmailConfigured()) return { sent: false, reason: 'EMAIL_NOT_CONFIGURED' }
+    // Invalidate older pending tokens — only the newest link works.
+    await prisma.emailVerificationToken.updateMany({
+      where: { userId: user.id, usedAt: null },
+      data: { usedAt: new Date() },
+    })
+    const raw = crypto.randomBytes(32).toString('hex')
+    await prisma.emailVerificationToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashToken(raw),
+        expiresAt: new Date(Date.now() + VERIFY_TOKEN_TTL_MS),
+      },
+    })
+    try {
+      await sendVerificationEmail(user.email, raw)
+    } catch (e) {
+      // Token stays valid for a resend retry — but the user is NOT verified.
+      console.error('Verification email failed:', e.code || e.message)
+      return { sent: false, reason: 'SEND_FAILED' }
+    }
+    return { sent: true }
+  } catch (err) {
+    console.error('Verification issue error:', err.message)
+    return { sent: false, reason: 'ERROR' }
+  }
+}
 
 // Access tokens are short-lived (1h). Long sessions use rotating refresh
 // tokens (see POST /refresh) which can be revoked server-side.
@@ -90,9 +127,16 @@ router.post('/register', authLimiter, async (req, res) => {
 
     const refreshToken = await issueRefreshToken(user.id)
 
+    // Turn 14 — send the verification email (same Resend/Brevo mailer as
+    // password reset). Fail-closed: if no mailer is configured, no token
+    // is created and the user stays unverified — emailVerification.sent
+    // tells the client exactly that, instead of pretending it went out.
+    const emailVerification = await issueVerificationEmail(user)
+
     res.status(201).json({
       ...tokenPair(user.id, refreshToken),
-      user: { id: user.id, email: user.email, name: user.name }
+      user: { id: user.id, email: user.email, name: user.name },
+      emailVerification,
     })
   } catch (err) {
     console.error('Register error:', err.message)
@@ -225,6 +269,14 @@ router.post('/demo', authLimiter, async (req, res) => {
     }).catch(() => {})
 
     const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
+    // Turn 14 — demo goals come from the same Mifflin math as onboarding
+    // (175 cm / 70 kg / moderate / maintenance → 2,560 kcal, 140 g protein),
+    // not the old flat 2000 / 150 / 250 / 65. Demo accounts are ephemeral
+    // tours with no real inbox, so they count as verified.
+    const demoTargets = computeTargets({
+      gender: 'Male', age: 30, heightCm: 175, weightKg: 70,
+      activityLevel: 'moderate', fitnessGoal: 'Maintenance', dietType: 'No Restriction',
+    })
     const user = await prisma.user.create({
       data: {
         name: 'Demo Guest',
@@ -236,10 +288,11 @@ router.post('/demo', authLimiter, async (req, res) => {
         fitnessGoal: 'general-health',
         dietType: 'balanced',
         activityLevel: 'moderate',
-        calorieGoal: 2000,
-        proteinGoal: 150,
-        carbGoal: 250,
-        fatGoal: 65,
+        emailVerified: true,
+        calorieGoal: demoTargets?.calorieGoal ?? null,
+        proteinGoal: demoTargets?.proteinGoal ?? null,
+        carbGoal: demoTargets?.carbGoal ?? null,
+        fatGoal: demoTargets?.fatGoal ?? null,
       },
     })
     // Seeding is best-effort: a demo with no sample data is still a valid
@@ -436,6 +489,59 @@ router.post('/reset-password', resetRequestLimiter, async (req, res) => {
   }
 })
 
+// EMAIL VERIFICATION — resend a link (auth) and consume one (public; the
+// token itself is the credential, 64 hex chars of entropy, single-use,
+// 24h expiry). A user is marked verified ONLY here, on presenting a valid
+// token — never by signup, never by resend, never when no email was sent.
+router.post('/verify-email', authMiddleware, resetRequestLimiter, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.userId } })
+    if (!user) return res.status(404).json({ error: 'User not found' })
+    if (user.emailVerified) return res.json({ verified: true, already: true })
+    if (isDemoEmail(user.email)) {
+      await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } })
+      return res.json({ verified: true })
+    }
+    // Fail closed when no mail provider is configured: no token, no
+    // verification — the client gets a clear 503, not a fake success.
+    if (!isEmailConfigured())
+      return res.status(503).json({ error: 'Email verification is not configured yet — set RESEND_API_KEY or BREVO_API_KEY to send verification emails.' })
+    const result = await issueVerificationEmail(user)
+    if (!result.sent)
+      return res.status(502).json({ error: 'Could not send the verification email — please try again later.' })
+    res.json({ sent: true, message: 'Verification email sent — check your inbox.' })
+  } catch (err) {
+    console.error('Verify-email resend error:', err.message)
+    res.status(500).json({ error: 'Could not send the verification email.' })
+  }
+})
+
+router.get('/verify-email', authLimiter, async (req, res) => {
+  try {
+    const { token } = req.query
+    if (!token || typeof token !== 'string')
+      return res.status(400).json({ error: 'Verification token required' })
+    const record = await prisma.emailVerificationToken.findUnique({
+      where: { tokenHash: hashToken(token) },
+    })
+    if (!record || record.usedAt || record.expiresAt < new Date())
+      return res.status(400).json({ error: 'This verification link is invalid or has expired — request a new one from your dashboard.' })
+    // Single-use: mark consumed first so a concurrent replay fails.
+    await prisma.emailVerificationToken.update({
+      where: { id: record.id },
+      data: { usedAt: new Date() },
+    })
+    await prisma.user.update({
+      where: { id: record.userId },
+      data: { emailVerified: true },
+    })
+    res.json({ verified: true, message: 'Email verified — welcome to NutriAI.' })
+  } catch (err) {
+    console.error('Verify-email error:', err.message)
+    res.status(500).json({ error: 'Email verification failed' })
+  }
+})
+
 // DELETE ACCOUNT — permanently removes the account and everything it
 // owns. Every user-owned relation in the Prisma schema is onDelete:
 // Cascade (meals, workouts + exercises, badges, posts, water, weight,
@@ -503,8 +609,8 @@ router.get('/me', authMiddleware, async (req, res) => {
 
 // UPDATE PROFILE — whitelisted fields only, with type validation
 const STRING_FIELDS = ['name', 'phone', 'dob', 'gender', 'location', 'fitnessGoal', 'dietType', 'activityLevel']
-const FLOAT_FIELDS = ['height', 'weight', 'targetWeight', 'bodyFat', 'muscleMass', 'waterGoal', 'sleepGoal']
-const INT_FIELDS = ['calorieGoal', 'proteinGoal', 'carbGoal', 'fatGoal']
+const FLOAT_FIELDS = ['height', 'weight', 'targetWeight', 'targetWeightPace', 'bodyFat', 'muscleMass', 'waterGoal', 'sleepGoal']
+const INT_FIELDS = ['calorieGoal', 'proteinGoal', 'carbGoal', 'fatGoal', 'activeMealPlanId']
 // Turn 13 — health flags for the coach safety gate. Booleans only; any
 // non-boolean value is a 400. Stored on User (see schema + migration
 // 20261203210000); the migration is applied by `prisma db push` in
@@ -536,6 +642,10 @@ router.put('/profile', authMiddleware, async (req, res) => {
           const { error } = validateWeight(n)
           if (error) return res.status(400).json({ error })
         }
+        // Turn 14 — onboarding pace: 0 means "maintain / no pace"; a real
+        // pace is 0.05–1.0 kg/week (the computeTargets cap is 1 loss / 0.5 gain).
+        if (f === 'targetWeightPace' && n !== 0 && (n < 0.05 || n > 1))
+          return res.status(400).json({ error: 'targetWeightPace must be 0 or between 0.05 and 1 kg/week' })
         if (f === 'waterGoal' && (n < WATER_GOAL_MIN_L || n > WATER_GOAL_MAX_L))
           return res.status(400).json({ error: `waterGoal must be between ${WATER_GOAL_MIN_L} and ${WATER_GOAL_MAX_L} L` })
         updates[f] = n

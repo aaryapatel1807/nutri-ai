@@ -325,6 +325,11 @@ function AuthWorkoutCard() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 14 }}>
         <Dumbbell size={16} color="var(--auth-kicker)" />
         <span style={{ fontSize: '.72rem', fontWeight: 700, letterSpacing: '.2em', color: 'var(--auth-kicker)' }}>WORKOUT</span>
+        {/* Turn 14 — this card is an illustration, not a real log: 42:18 /
+            312 kcal / 7 of 10 sets are invented numbers. Labelled Sample
+            rather than presented as someone's workout. (The food-scan card
+            above shows real DB values: Masala Dosa 320 kcal, 8P/52C/9F.) */}
+        <span style={{ marginLeft: 'auto', fontSize: '.62rem', fontWeight: 800, letterSpacing: '.14em', color: 'var(--auth-sets)', border: '1px solid var(--auth-track)', borderRadius: 99, padding: '3px 8px' }}>SAMPLE</span>
       </div>
       <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--auth-ink)' }}>Push Day</div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, margin: '6px 0 16px' }}>

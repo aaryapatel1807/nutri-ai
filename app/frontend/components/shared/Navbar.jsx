@@ -45,7 +45,10 @@ export default function Navbar({ onMenuClick = () => {}, collapsed = false, onTo
       .then(res => {
         const data = res.data
         const cal     = Math.round(data.totalCalories || 0)
-        const goal    = data.goalCalories || 2000 // user's saved goal from the backend
+        // Turn 14 — no flat-2000 fallback: without a saved goal there is
+        // no under/over to report, so show the neutral tip instead.
+        const goal    = data.goalCalories ?? null
+        if (!goal) { setTip('Log your first meal to get personalized tips!'); return }
         const diff    = goal - cal
         if (diff > 300) {
           setTip(`You're ${diff} kcal under goal. Consider a healthy snack!`)

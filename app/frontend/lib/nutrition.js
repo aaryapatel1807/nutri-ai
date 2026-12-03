@@ -119,7 +119,17 @@ export function goalAdjustment(fitnessGoal) {
 // inputs cannot support a real calculation (caller must not fall back to 2000).
 // Applies, in order: safety gate → maintenance; goal adjustment; calorie
 // floor; diet-driven macros.
-export function computeTargets({ gender, age, heightCm, weightKg, activityLevel, fitnessGoal, dietType, isPregnant, hasDiabetes, hasEatingDisorder }) {
+//
+// Turn 14 — explicit target + pace (onboarding step 6): when the caller
+// supplies targetWeightKg and paceKgPerWeek, the adjustment comes from the
+// PACE, not the goal default: 1 kg ≈ 7,700 kcal, so pace kg/week costs
+// pace × 7700 / 7 kcal/day, capped at 1 kg/week loss (1,100 kcal/day) /
+// 0.5 kg/week gain (550 kcal/day). The target weight is used as given —
+// never silently derived as current × 0.9. Without a pace, the old goal
+// defaults (−500/+250) still apply, so coach callers are unaffected.
+// weeksToTarget is derived from the IMPLIED rate (after any floor clamp),
+// so a floor-raised target honestly reports a longer timeline.
+export function computeTargets({ gender, age, heightCm, weightKg, activityLevel, fitnessGoal, dietType, isPregnant, hasDiabetes, hasEatingDisorder, targetWeightKg, paceKgPerWeek }) {
   const bmr = mifflinBmr({ gender, age, heightCm, weightKg })
   const tdee = bmr == null ? null : Math.round(bmr * activityFactor(activityLevel))
   if (tdee == null) return null
@@ -129,15 +139,34 @@ export function computeTargets({ gender, age, heightCm, weightKg, activityLevel,
   const floorKcal = calorieFloorKcal(gender)
   const warnings = []
   let calorieGoal, adjustment, goal
+  const adj = goalAdjustment(fitnessGoal)
+  goal = adj.goal
+  // Pace the user actually chose (kg/week). Only honoured for a matching
+  // direction: loss pace on a fat-loss goal, gain pace on a muscle goal.
+  const rawPace = Number(paceKgPerWeek)
+  const wantsPace = Number.isFinite(rawPace) && rawPace > 0 && !gate.active
+    && ((goal === 'fat_loss') || (goal === 'muscle_gain'))
+  const paceCap = goal === 'fat_loss' ? 1 : 0.5
+  const pace = wantsPace ? Math.min(rawPace, paceCap) : null
+  const paceCapped = wantsPace && rawPace > paceCap
   if (gate.active) {
     adjustment = 0
     goal = 'maintain'
     calorieGoal = Math.max(floorKcal, tdee)
     warnings.push('Your calorie target is set to maintenance — not a deficit — because of a health flag. Talk to a clinician before aiming for weight loss.')
+  } else if (pace != null) {
+    const kcalPerDay = Math.round((pace * KCAL_PER_KG) / 7 / 10) * 10
+    adjustment = goal === 'fat_loss' ? -kcalPerDay : kcalPerDay
+    const raw = Math.round((tdee + adjustment) / 10) * 10
+    calorieGoal = Math.max(floorKcal, raw)
+    if (paceCapped) {
+      warnings.push(`A pace of ${rawPace} kg/week is faster than the safe maximum of ${paceCap} kg/week — your target uses ${paceCap} kg/week instead.`)
+    }
+    if (calorieGoal > raw) {
+      warnings.push(`A ${Math.abs(adjustment)} kcal deficit would put you at ${raw.toLocaleString('en-GB')} kcal/day, below the ${floorKcal.toLocaleString('en-GB')} kcal/day minimum — your target is raised to the floor instead, so weight loss will be slower.`)
+    }
   } else {
-    const adj = goalAdjustment(fitnessGoal)
     adjustment = adj.adjustment
-    goal = adj.goal
     const raw = Math.round((tdee + adjustment) / 10) * 10
     calorieGoal = Math.max(floorKcal, raw)
     if (calorieGoal > raw) {
@@ -146,13 +175,27 @@ export function computeTargets({ gender, age, heightCm, weightKg, activityLevel,
   }
   const macros = macroTargets({ calorieGoal, weightKg: weight, dietType })
   const impliedKgPerWeek = Math.round(((calorieGoal - tdee) * 7 / 7700) * 100) / 100
-  const ratio = gate.active ? 1 : goal === 'fat_loss' ? 0.9 : goal === 'muscle_gain' ? 1.05 : 1
-  const targetWeight = Math.round(weight * ratio * 2) / 2
+  // Explicit target weight wins; the old current × 0.9 / × 1.05 derivation
+  // only runs for callers that never asked the user (coach, profile).
+  const explicitTarget = Number(targetWeightKg)
+  const targetWeight = (Number.isFinite(explicitTarget) && explicitTarget >= 30 && explicitTarget <= 300)
+    ? Math.round(explicitTarget * 2) / 2
+    : (() => {
+      const ratio = gate.active ? 1 : goal === 'fat_loss' ? 0.9 : goal === 'muscle_gain' ? 1.05 : 1
+      return Math.round(weight * ratio * 2) / 2
+    })()
+  // Weeks to target at the rate the FINAL target actually implies (after
+  // floor/clamp), not the requested pace — a floor-raised target takes
+  // longer, and the summary must say so.
+  const weeksToTarget = (impliedKgPerWeek !== 0 && targetWeight !== weight)
+    ? Math.max(1, Math.round(Math.abs(targetWeight - weight) / Math.abs(impliedKgPerWeek)))
+    : null
   return {
     bmr, tdee, calorieGoal, proteinGoal: macros.proteinG, carbGoal: macros.carbsG, fatGoal: macros.fatG,
     targetWeight, goal, diet: macros.diet, adjustment,
     floorKcal, floorApplied: calorieGoal === floorKcal && !gate.active && (tdee + adjustment) < floorKcal,
     safetyGate: gate, warnings, impliedKgPerWeek,
+    paceKgPerWeek: pace, paceCapped, weeksToTarget,
   }
 }
 

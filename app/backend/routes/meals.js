@@ -92,7 +92,10 @@ router.get('/today', authMiddleware, async (req, res) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate')
     res.json({
       ...totals,
-      goalCalories: user?.calorieGoal || 2000,
+      // Turn 14 — no invented goal: null means "not onboarded yet", the
+      // client renders "—". The old `|| 2000` silently showed a flat
+      // 2,000 kcal goal for users who never set one.
+      goalCalories: user?.calorieGoal ?? null,
       meals,
       grouped
     })
@@ -126,7 +129,8 @@ router.get('/weekly', authMiddleware, async (req, res) => {
 
     const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
     const days = []
-    const goal = user?.calorieGoal || 2000
+    // Turn 14 — no invented goal (see /today above): null, not 2000.
+    const goal = user?.calorieGoal ?? null
 
     for (let i = 6; i >= 0; i--) {
       const d = new Date(now)

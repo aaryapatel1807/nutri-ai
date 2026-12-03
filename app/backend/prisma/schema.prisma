@@ -19,16 +19,33 @@ model User {
   height              Float?
   weight              Float?
   targetWeight        Float?
+  // Turn 14 — the pace (kg/week) the user chose in onboarding step 6.
+  // Stored next to targetWeight so the plan summary can be re-shown and
+  // the coach can see the rate the user actually asked for.
+  targetWeightPace    Float?
+  // Turn 14 — the meal plan the user started (MEAL_PLANS id in
+  // lib/meal-plans.js). Persisted here so another device sees the same
+  // active plan + the goals it set; localStorage is only a cache.
+  activeMealPlanId    Int?
+  // Turn 14 — email verification. False until the user clicks the link
+  // from POST/GET /api/auth/verify-email. Never set true without an
+  // email actually being sent + the token being presented.
+  emailVerified       Boolean              @default(false)
   bodyFat             Float?
   muscleMass          Float?
   bmi                 Float?
   fitnessGoal         String?
   dietType            String?
   activityLevel       String?
-  calorieGoal         Int?                 @default(2000)
-  proteinGoal         Int?                 @default(150)
-  carbGoal            Int?                 @default(250)
-  fatGoal             Int?                 @default(65)
+  // Turn 14 — NO defaults on the goals any more. The old @default(2000 /
+  // 150 / 250 / 65) silently gave every new account a flat 2,000 kcal
+  // target before onboarding ran; onboarding (Turn 5/13) computes real
+  // targets from Mifflin + floor + diet split and saves them. A null goal
+  // means "not onboarded yet" — callers must render "—", never invent 2000.
+  calorieGoal         Int?
+  proteinGoal         Int?
+  carbGoal            Int?
+  fatGoal             Int?
   waterGoal           Float?               @default(2.5)
   sleepGoal           Float?               @default(8)
   // Turn 13 — health flags for coach safety gates (calorie floor + clinician
@@ -51,6 +68,7 @@ model User {
   connectedAccounts   ConnectedAccount[]
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
   oauthStates         OAuthState[]
   aiUsage             AiUsage[]
   personalRecords     PersonalRecord[]
@@ -253,6 +271,23 @@ model PasswordResetToken {
   id        String    @id @default(cuid())
   userId    String
   tokenHash String    @unique // sha256 hex of the opaque reset token
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Turn 14 — email-verification tokens. Same shape as PasswordResetToken
+// (single-use, only the sha256 hash stored, raw value emailed once) but a
+// 24h expiry — verification links sit in an inbox longer than a reset.
+// Consumed by GET /api/auth/verify-email?token=…; issuing a new one
+// invalidates older pending tokens for the user.
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique // sha256 hex of the opaque verification token
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())

@@ -105,6 +105,12 @@ export const auth = {
   refresh: (refreshToken) => api.post('/api/auth/refresh', { refreshToken }),
   forgotPassword: (email) => api.post('/api/auth/forgot-password', { email }),
   resetPassword: (token, newPassword) => api.post('/api/auth/reset-password', { token, newPassword }),
+  // Turn 14 — email verification (same Resend/Brevo mailer as reset).
+  // requestVerificationEmail: authed resend; verifyEmail: public, the
+  // token in the emailed link is the credential. Neither ever marks a
+  // user verified on the client — only the backend does, on a valid token.
+  requestVerificationEmail: () => api.post('/api/auth/verify-email', {}),
+  verifyEmail: (token) => api.get(`/api/auth/verify-email?token=${encodeURIComponent(token)}`),
   getMe: () => api.get('/api/auth/me'),
   updateProfile: (data) => api.put('/api/auth/profile', data),
   deleteAccount: () => api.delete('/api/auth/account', { data: { confirmation: 'DELETE' } }),
@@ -193,6 +199,10 @@ export const weight = {
   getLatest:  ()       => api.get('/api/weight/latest'),
   getHistory: ()       => api.get('/api/weight/history'),
   log:        (kg)     => api.post('/api/weight', { weight: kg }),
+  // Turn 14 — edit a past entry (PATCH /api/weight/:id). The delete below
+  // existed since Turn 4 but no UI ever called it; both are wired to the
+  // profile weight-history list now.
+  update:     (id, kg) => api.patch(`/api/weight/${id}`, { weight: kg }),
   remove:     (id)     => api.delete(`/api/weight/${id}`),
 }
 
@@ -269,7 +279,10 @@ export const getTodayNutrition = async () => {
     protein:      Math.round(protein),
     carbs:        Math.round(carbs),
     fat:          Math.round(fat),
-    goalCalories: data.goalCalories || 2000,
+    // Turn 14 — no invented goal: null means "not onboarded yet", the
+    // client renders "—". The old `|| 2000` silently showed a flat
+    // 2,000 kcal goal for users who never set one.
+    goalCalories: data.goalCalories ?? null,
     meals:        data.meals || [],
     grouped:      data.grouped || {},
   }

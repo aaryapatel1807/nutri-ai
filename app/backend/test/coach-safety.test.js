@@ -176,3 +176,81 @@ describe('weight forecast with confidence band', () => {
     assert.equal(f.points[0].mid, 70)
   })
 })
+
+describe('Turn 14 — explicit target weight + pace (onboarding step 6)', () => {
+  it('0.5 kg/week at 70kg: -550 kcal/day -> 2,010 kcal, target 65kg, ~10 weeks', () => {
+    const t = computeTargets({
+      ...MAN70, fitnessGoal: 'Fat Loss', targetWeightKg: 65, paceKgPerWeek: 0.5,
+    })
+    assert.equal(t.tdee, 2556)
+    assert.equal(t.adjustment, -550)
+    assert.equal(t.calorieGoal, 2010)
+    assert.equal(t.targetWeight, 65)
+    assert.equal(t.paceKgPerWeek, 0.5)
+    assert.equal(t.paceCapped, false)
+    assert.equal(t.impliedKgPerWeek, -0.5)
+    assert.equal(t.weeksToTarget, 10)
+    assert.equal(t.proteinGoal, 140)
+  })
+
+  it('muscle gain 0.5 kg/week: +550 kcal/day -> 3,110 kcal, target 75kg, ~10 weeks', () => {
+    const t = computeTargets({
+      ...MAN70, fitnessGoal: 'Muscle Building', targetWeightKg: 75, paceKgPerWeek: 0.5,
+    })
+    assert.equal(t.adjustment, 550)
+    assert.equal(t.calorieGoal, 3110)
+    assert.equal(t.targetWeight, 75)
+    assert.equal(t.weeksToTarget, 10)
+  })
+
+  it('a 1.5 kg/week pace is capped at 1 kg/week and flagged, never prescribed', () => {
+    const t = computeTargets({
+      gender: 'Male', age: 30, heightCm: 180, weightKg: 90, activityLevel: 'moderate',
+      fitnessGoal: 'Fat Loss', targetWeightKg: 80, paceKgPerWeek: 1.5,
+    })
+    assert.equal(t.paceKgPerWeek, 1)
+    assert.equal(t.paceCapped, true)
+    assert.equal(t.adjustment, -1100)
+    assert.equal(t.calorieGoal, 1810)
+    assert.ok(t.warnings.join(' ').includes('1 kg/week'))
+  })
+
+  it('the floor still wins over a pace — and the timeline stretches honestly', () => {
+    const t = computeTargets({
+      gender: 'Female', age: 25, heightCm: 160, weightKg: 55,
+      activityLevel: 'sedentary', fitnessGoal: 'Fat Loss',
+      targetWeightKg: 50, paceKgPerWeek: 0.5,
+    })
+    assert.equal(t.tdee, 1517)
+    assert.equal(t.calorieGoal, 1200)
+    assert.equal(t.floorApplied, true)
+    assert.equal(t.impliedKgPerWeek, -0.29)
+    // Asked pace 0.5 would reach 50kg in 10 weeks; the floored rate needs ~17.
+    assert.equal(t.weeksToTarget, 17)
+  })
+
+  it('a safety gate ignores the pace entirely — maintenance, no timeline', () => {
+    const t = computeTargets({
+      ...MAN70, age: 16, fitnessGoal: 'Fat Loss', targetWeightKg: 65, paceKgPerWeek: 0.5,
+    })
+    assert.equal(t.safetyGate.active, true)
+    assert.equal(t.calorieGoal, 2664)
+    assert.equal(t.paceKgPerWeek, null)
+    assert.equal(t.weeksToTarget, null)
+  })
+
+  it('without a pace the old goal defaults still apply (coach callers unaffected)', () => {
+    const t = computeTargets({ ...MAN70, fitnessGoal: 'Fat Loss' })
+    assert.equal(t.calorieGoal, 2060)
+    assert.equal(t.targetWeight, 63) // the old 0.9 derivation, coach-only
+    assert.equal(t.paceKgPerWeek, null)
+    assert.equal(t.weeksToTarget, 16)
+  })
+
+  it('an explicit target weight wins over the 0.9 derivation; an absurd one does not', () => {
+    const explicit = computeTargets({ ...MAN70, fitnessGoal: 'Fat Loss', targetWeightKg: 68 })
+    assert.equal(explicit.targetWeight, 68)
+    const absurd = computeTargets({ ...MAN70, fitnessGoal: 'Fat Loss', targetWeightKg: 999 })
+    assert.equal(absurd.targetWeight, 63)
+  })
+})

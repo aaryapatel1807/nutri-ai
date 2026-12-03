@@ -116,4 +116,20 @@ async function sendPasswordResetEmail(email, rawToken) {
   })
 }
 
-module.exports = { sendEmail, sendPasswordResetEmail, getMailerProvider, isEmailConfigured }
+// Turn 14 — email verification, same provider/fail-closed rules as the
+// reset mailer above: no provider configured → EMAIL_NOT_CONFIGURED, the
+// caller must NOT mark the user verified. The link is single-use, 24h;
+// the token itself is never logged (see mailer header).
+async function sendVerificationEmail(email, rawToken) {
+  const link = `${frontendUrl()}/verify-email?token=${encodeURIComponent(rawToken)}`
+  await sendEmail({
+    to: email,
+    subject: 'Verify your NutriAI email',
+    text:
+      `Welcome to NutriAI — please confirm this is your email address.\n\n` +
+      `Use this link within 24 hours (single use):\n${link}\n\n` +
+      `If you didn't create a NutriAI account, just ignore this email.`,
+  })
+}
+
+module.exports = { sendEmail, sendPasswordResetEmail, sendVerificationEmail, getMailerProvider, isEmailConfigured }

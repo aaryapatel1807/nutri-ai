@@ -56,10 +56,11 @@ router.get('/', authMiddleware, async (req, res) => {
       totalBadges,
       streak,
       memberSince: user?.createdAt,
-      calorieGoal: user?.calorieGoal || 2000,
-      proteinGoal: user?.proteinGoal || 150,
-      carbGoal:    user?.carbGoal    || 250,
-      fatGoal:     user?.fatGoal     || 65,
+      // Turn 14 — no invented goals: null means "not onboarded yet".
+      calorieGoal: user?.calorieGoal ?? null,
+      proteinGoal: user?.proteinGoal ?? null,
+      carbGoal:    user?.carbGoal    ?? null,
+      fatGoal:     user?.fatGoal     ?? null,
     })
   } catch (err) {
     console.error('Failed to load stats:', err.message)

@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import useIsMobile from '../../lib/useIsMobile'
-import api, { localDayString, localDayQuery } from '../../lib/api'
+import api, { auth, localDayString, localDayQuery } from '../../lib/api'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 import { MEAL_PLANS } from '../../lib/meal-plans'
 
@@ -103,9 +103,12 @@ export default function MealPlanPage() {
   const [scheduleDone, setScheduleDone] = useState([])
 
   // Real data: today's nutrition + water + profile water goal. Plans
-  // themselves are sample plans to browse; the active/saved plan, grocery
-  // checks and schedule ticks persist on this device (localStorage) — there
-  // is no backend meal-plan endpoint yet, so nothing here pretends to sync.
+  // themselves are sample plans to browse; grocery checks and schedule
+  // ticks persist on this device (localStorage). Turn 14 — the ACTIVE plan
+  // + the goals it sets DO sync: savePlan writes activeMealPlanId and the
+  // plan-header goals (calories/protein/carbs/fat, recomputed from the
+  // meals in Turn 12) to the backend profile, and the backend value wins
+  // on load, so another device sees the same plan and goals.
   const prefsLoaded = useRef(false)
   useEffect(() => {
     try {
@@ -119,7 +122,17 @@ export default function MealPlanPage() {
     prefsLoaded.current = true
     api.get(`/api/meals/today?${localDayQuery()}`).then(r => setTodayNutri(r.data)).catch(() => setNutriError('Could not load today\u2019s nutrition.'))
     api.get('/api/water').then(r => { setWaterLogs(r.data.logs || []); setWaterGlasses(Math.round((r.data.totalMl || 0) / 250)) }).catch(() => setWaterError('Could not load water intake.'))
-    api.get('/api/auth/me').then(r => { setMeProfile(r.data); if (r.data?.waterGoal) setWaterGoalL(r.data.waterGoal) }).catch(() => {})
+    api.get('/api/auth/me').then(r => {
+      setMeProfile(r.data)
+      if (r.data?.waterGoal) setWaterGoalL(r.data.waterGoal)
+      // Backend wins over the localStorage cache: a plan started on
+      // another device shows up here with its goals.
+      if (r.data?.activeMealPlanId) {
+        const id = Number(r.data.activeMealPlanId)
+        const plan = MEAL_PLANS.find(p => p.id === id)
+        if (plan) { setSavedPlanId(id); setActivePlanView(plan) }
+      }
+    }).catch(() => {})
     api.get('/api/stats').then(r => setPlanStats(r.data)).catch(() => {})
     api.get('/api/meals/weekly').then(r => setWeeklyReal(Array.isArray(r.data) ? r.data : [])).catch(() => setWeeklyError('Could not load this week\u2019s nutrition.'))
   }, [])
@@ -127,15 +140,42 @@ export default function MealPlanPage() {
   useEffect(() => { if (prefsLoaded.current) { try { localStorage.setItem('nutriai_hydration_schedule', JSON.stringify(scheduleDone)) } catch {} } }, [scheduleDone])
 
   const waterGoalGlasses = Math.max(1, Math.round(waterGoalL * 4))
-  const savePlan = (plan) => {
+  // Turn 14 — starting/saving a plan actually SETS the user's goals.
+  // The plan header (calories/protein/carbs/fat) is the rounded mean of
+  // its 7 day-menus, recomputed from the food DB in Turn 12 — so writing
+  // it to the backend profile makes the dashboard, logger and coach all
+  // use the plan's targets, on every device. localStorage stays as a
+  // cache; a failed sync never pretends it worked.
+  const savePlan = async (plan) => {
     try { localStorage.setItem('nutriai_saved_plan', String(plan.id)) } catch {}
     setSavedPlanId(plan.id)
     setPlanMsg(`“${plan.name}” saved on this device.`)
+    try {
+      await auth.updateProfile({
+        activeMealPlanId: plan.id,
+        calorieGoal: plan.calories,
+        proteinGoal: plan.protein,
+        carbGoal: plan.carbs,
+        fatGoal: plan.fat,
+      })
+      setMeProfile(p => p ? {
+        ...p, activeMealPlanId: plan.id,
+        calorieGoal: plan.calories, proteinGoal: plan.protein,
+        carbGoal: plan.carbs, fatGoal: plan.fat,
+      } : p)
+      setPlanMsg(`“${plan.name}” saved — your goals are now ${plan.calories.toLocaleString('en-GB')} kcal / ${plan.protein} g protein on all your devices.`)
+    } catch {
+      setPlanMsg(`“${plan.name}” saved on this device — could not sync goals to your account.`)
+    }
   }
   const startPlan = (plan) => {
     savePlan(plan)
     setActivePlanView(plan); setActiveTab('daily'); setSelectedPlan(null)
   }
+
+  // Turn 14 — goals are null until onboarding sets them (no flat-2000
+  // fallback anywhere); render "—" instead of inventing a number.
+  const goalText = (v, suffix = '') => (v ? `${Number(v).toLocaleString('en-GB')}${suffix}` : '—')
   const addWaterGlass = async () => {
     setWaterError('')
     try {
@@ -263,8 +303,8 @@ export default function MealPlanPage() {
               {/* Today stats */}
               <div style={{ display:'flex', gap:'12px', flexWrap:'wrap' }}>
                 {[
-{ icon:'🔥', label:'Calories',  val:`${Math.round(todayNutri?.totalCalories || 0)} / ${(todayNutri?.goalCalories || meProfile?.calorieGoal || 2000).toLocaleString('en-GB')}`, color:'#FF6B5E' },
-                  { icon:'💪', label:'Protein',   val:`${Math.round(todayNutri?.protein || 0)} / ${meProfile?.proteinGoal || 150}g`,    color:'#15B2CF' },
+{ icon:'🔥', label:'Calories',  val:`${Math.round(todayNutri?.totalCalories || 0)} / ${goalText(todayNutri?.goalCalories ?? meProfile?.calorieGoal)}`, color:'#FF6B5E' },
+                  { icon:'💪', label:'Protein',   val:`${Math.round(todayNutri?.protein || 0)} / ${goalText(meProfile?.proteinGoal, 'g')}`,    color:'#15B2CF' },
                   { icon:'⚡', label:'Streak',    val:`${planStats?.streak ?? 0} day${planStats?.streak === 1 ? '' : 's'}`,       color:'#FFD700' },
                   { icon:'💧', label:'Hydration', val:`${waterGlasses} / ${waterGoalGlasses} glasses`, color:'#4FD3ED' },
                 ].map(s => (
@@ -720,19 +760,20 @@ export default function MealPlanPage() {
                     ) : (
                     <div style={{ display:'flex', alignItems:'flex-end', gap:'12px', height:'140px', marginBottom:'8px' }}>
                       {(() => {
-                        const goal = weeklyReal[0]?.goal || todayNutri?.goalCalories || meProfile?.calorieGoal || 2000
-                        const max = Math.max(goal, ...weeklyReal.map(d => d.cal || 0), 1)
-                        const goalH = (goal / max) * 100
+                        const goal = weeklyReal[0]?.goal ?? todayNutri?.goalCalories ?? meProfile?.calorieGoal ?? null
+                        const max = Math.max(goal || 0, ...weeklyReal.map(d => d.cal || 0), 1)
+                        const goalH = goal ? (goal / max) * 100 : 0
                         return weeklyReal.map((d, i) => {
                           const actH = ((d.cal || 0) / max) * 100
                           return (
                           <div key={d.day + i} style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', height:'100%', justifyContent:'flex-end', position:'relative' }}>
-                            {/* Goal line */}
+                            {/* Goal line — hidden until onboarding sets a goal */}
+                            {goal ? (
                             <div style={{
                               position:'absolute', bottom:`${goalH}%`, left:0, right:0,
                               height:'1px', background:'rgba(46,125,255,0.3)',
                               borderTop:'1px dashed rgba(46,125,255,0.5)'
-                            }}/>
+                            }}/>) : null}
                             <div style={{ color:'var(--text-muted)', fontSize:'0.68rem', marginBottom:'4px' }}>{d.cal || 0}</div>
                             <motion.div
                               initial={{ height:0 }}
@@ -740,10 +781,10 @@ export default function MealPlanPage() {
                               transition={{ delay:i*0.08, duration:0.6, type:'spring' }}
                               style={{
                                 width:'100%', borderRadius:'6px 6px 0 0',
-                                background: (d.cal || 0) > goal
+                                background: (goal && (d.cal || 0) > goal)
                                   ? 'linear-gradient(180deg,#FF6B5E,#FF6B5E80)'
                                   : 'linear-gradient(180deg,#FFB020,#FFB02040)',
-                                boxShadow: (d.cal || 0) >= goal * 0.97 ? '0 0 16px rgba(255,107,94,0.4)' : 'none'
+                                boxShadow: (goal && (d.cal || 0) >= goal * 0.97) ? '0 0 16px rgba(255,107,94,0.4)' : 'none'
                               }}
                             />
                             <div style={{ color:'var(--text-muted)', fontSize:'0.7rem', marginTop:'6px', fontWeight:600 }}>{d.day}</div>
@@ -779,21 +820,21 @@ export default function MealPlanPage() {
                       <div style={{ color:'#FF6B5E', fontSize:'0.8rem', marginBottom:'12px' }}>{nutriError}</div>
                     )}
                     {[
-                      { label:'Calories',  current:Math.round(todayNutri?.totalCalories || 0), goal:todayNutri?.goalCalories || meProfile?.calorieGoal || 2000, color:'#FF6B5E',  unit:'kcal' },
-                      { label:'Protein',   current:Math.round(todayNutri?.protein || 0),  goal:meProfile?.proteinGoal || 150,  color:'#15B2CF',  unit:'g' },
-                      { label:'Carbs',     current:Math.round(todayNutri?.carbs || 0),    goal:meProfile?.carbGoal || 250,  color:'#FFB020',  unit:'g' },
-                      { label:'Fat',       current:Math.round(todayNutri?.fat || 0),      goal:meProfile?.fatGoal || 65,   color:'#7B61FF',  unit:'g' },
+                      { label:'Calories',  current:Math.round(todayNutri?.totalCalories || 0), goal:todayNutri?.goalCalories ?? meProfile?.calorieGoal ?? null, color:'#FF6B5E',  unit:'kcal' },
+                      { label:'Protein',   current:Math.round(todayNutri?.protein || 0),  goal:meProfile?.proteinGoal ?? null,  color:'#15B2CF',  unit:'g' },
+                      { label:'Carbs',     current:Math.round(todayNutri?.carbs || 0),    goal:meProfile?.carbGoal ?? null,  color:'#FFB020',  unit:'g' },
+                      { label:'Fat',       current:Math.round(todayNutri?.fat || 0),      goal:meProfile?.fatGoal ?? null,   color:'#7B61FF',  unit:'g' },
                       { label:'Water',     current:Math.round((waterLogs.reduce((a, l) => a + (l.amountMl || 0), 0)) / 100) / 10, goal:waterGoalL, color:'#60A5FA', unit:'L' },
                     ].map((n,i) => (
                       <div key={n.label} style={{ marginBottom:'12px' }}>
                         <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'4px' }}>
                           <span style={{ color:'var(--text-faint)', fontSize:'0.8rem' }}>{n.label}</span>
-                          <span style={{ color:n.color, fontSize:'0.8rem', fontWeight:600 }}>{n.current} / {n.goal}{n.unit}</span>
+                          <span style={{ color:n.color, fontSize:'0.8rem', fontWeight:600 }}>{n.current} / {n.goal ? `${n.goal}${n.unit}` : '—'}</span>
                         </div>
                         <div style={{ height:'6px', background:'var(--border)', borderRadius:'99px', overflow:'hidden' }}>
                           <motion.div
                             initial={{ width:0 }}
-                            animate={{ width:`${Math.min((n.current/n.goal)*100,100)}%` }}
+                            animate={{ width:`${n.goal ? Math.min((n.current/n.goal)*100,100) : 0}%` }}
                             transition={{ duration:1, delay:i*0.08 }}
                             style={{ height:'100%', background:n.color, borderRadius:'99px', boxShadow:`0 0 6px ${n.color}50` }}
                           />
@@ -1485,7 +1526,7 @@ export default function MealPlanPage() {
                       border:'1px solid var(--border)',
                       borderRadius:'16px', color: savedPlanId === selectedPlan.id ? '#9DCE2C' : 'var(--text-muted)',
                       cursor:'pointer', fontSize:'0.9rem'
-                    }}>{savedPlanId === selectedPlan.id ? '✓ Saved on this device' : '🔖 Save Plan'}</motion.button>
+                    }}>{savedPlanId === selectedPlan.id ? '✓ Saved — goals synced' : '🔖 Save Plan'}</motion.button>
                   </div>
                 </div>
               </motion.div>

@@ -1,8 +1,9 @@
 'use client'
 import { motion } from 'framer-motion'
 
-export default function CalorieRing({ current = 0, goal = 2000, size = 180 }) {
-  const percent = Math.min(current / goal, 1)
+export default function CalorieRing({ current = 0, goal = null, size = 180 }) {
+  // Turn 14 — no flat-2000 default goal: null renders an empty ring + '—'.
+  const percent = goal ? Math.min(current / goal, 1) : 0
   const radius = (size - 20) / 2
   const circumference = 2 * Math.PI * radius
   const strokeDasharray = percent * circumference
@@ -47,13 +48,13 @@ export default function CalorieRing({ current = 0, goal = 2000, size = 180 }) {
       {/* Center Text */}
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <div className="font-display text-[2rem]" style={{ color: 'var(--text-primary)' }}>{current}</div>
-        <div className="text-[var(--text-muted)] text-sm">of {goal} kcal</div>
+        <div className="text-[var(--text-muted)] text-sm">of {goal ? `${goal} kcal` : '—'}</div>
       </div>
       
       {/* Percentage Label */}
       <div className="absolute -bottom-6 left-1/2 transform -translate-x-1/2">
         <div className="chip chip-green">
-          {Math.round(percent * 100)}% of Daily Goal
+          {goal ? `${Math.round(percent * 100)}% of Daily Goal` : 'No goal set yet'}
         </div>
       </div>
     </div>

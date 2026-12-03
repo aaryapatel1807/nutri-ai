@@ -21,6 +21,12 @@ export default function OnboardingPage() {
     goal: '',
     diet: '',
     activity: '',
+    // Turn 14 — step 6: the target weight + pace the user actually chooses.
+    // The old flow silently saved target = current × 0.9 and never asked;
+    // that derivation now only survives as a visible *suggestion* the user
+    // can accept or change — never as a stored default.
+    targetWeight: '',
+    pace: '',
     // Turn 13 — health flags for the coach safety gate. Optional, asked
     // once here (and editable later in Profile). A flagged user gets
     // maintenance calories, never a prescribed deficit.
@@ -58,7 +64,7 @@ export default function OnboardingPage() {
         const draft = JSON.parse(raw)
         if (draft && typeof draft === 'object') {
           setFormData(prev => ({ ...prev, ...draft }))
-          if (draft._step >= 1 && draft._step <= 5) setCurrentStep(draft._step)
+          if (draft._step >= 1 && draft._step <= 6) setCurrentStep(draft._step)
         }
       }
     } catch {}
@@ -92,6 +98,15 @@ export default function OnboardingPage() {
     if (step === 3 && !formData.goal) return 'Pick a fitness goal to continue'
     if (step === 4 && !formData.diet) return 'Pick a diet preference to continue'
     if (step === 5 && !formData.activity) return 'Pick your activity level to continue'
+    if (step === 6) {
+      const tw = Number(formData.targetWeight)
+      if (!formData.targetWeight || isNaN(tw) || tw < 30 || tw > 300) return 'Enter a target weight in kg (30–300)'
+      const cw = Number(formData.weight)
+      const g = GOAL_MAP[formData.goal] || formData.goal
+      if (g === 'Fat Loss' && tw >= cw) return 'For fat loss, your target should be below your current weight'
+      if (g === 'Muscle Building' && tw < cw) return 'For muscle building, your target should be at or above your current weight'
+      if ((g === 'Fat Loss' || g === 'Muscle Building') && !formData.pace) return 'Pick how fast you want to get there (kg per week)'
+    }
     return ''
   }
 
@@ -108,6 +123,10 @@ export default function OnboardingPage() {
       // x activity, -500 fat loss / +250 muscle gain, 2 g/kg protein). Without
       // this, every new user kept the flat 2000 kcal / 150 g default while
       // the coach quietly computed a different target.
+      // Turn 14 — the adjustment now comes from the PACE the user chose in
+      // step 6 (pace × 7,700 / 7 kcal/day, capped 1 kg/wk loss / 0.5 gain),
+      // and the target weight is the one they typed — not current × 0.9.
+      const pace = formData.pace ? Number(formData.pace) : 0
       const targets = computeTargets({
         gender: formData.gender,
         age: Number(formData.age),
@@ -119,6 +138,8 @@ export default function OnboardingPage() {
         isPregnant: formData.isPregnant,
         hasDiabetes: formData.hasDiabetes,
         hasEatingDisorder: formData.hasEatingDisorder,
+        targetWeightKg: Number(formData.targetWeight),
+        paceKgPerWeek: pace || undefined,
       })
       const healthFlags = {}
       // Only send a flag the user actually set — the backend stores them
@@ -142,6 +163,7 @@ export default function OnboardingPage() {
           carbGoal: targets.carbGoal,
           fatGoal: targets.fatGoal,
           targetWeight: targets.targetWeight,
+          targetWeightPace: pace,
         } : {}),
       })
       // Seed the first weigh-in so the weight trend chart and the coach's
@@ -168,7 +190,7 @@ export default function OnboardingPage() {
     const err = validateStep(currentStep)
     if (err) { setStepError(err); return }
     setStepError('')
-    if (currentStep < 5) setCurrentStep(currentStep + 1)
+    if (currentStep < 6) setCurrentStep(currentStep + 1)
     else finishOnboarding()
   }
 
@@ -180,7 +202,7 @@ export default function OnboardingPage() {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
-  // Live target preview on the last step (Turn 13): the same math the
+  // Live target preview on step 5 (Turn 13): the same math the
   // coach uses, so the floor and safety gate are visible BEFORE saving —
   // not discovered later on the coach page.
   const previewTargets = (() => {
@@ -201,6 +223,58 @@ export default function OnboardingPage() {
     } catch { return null }
   })()
 
+  // Turn 14 — step 6 helpers. `suggestedTarget` is the old ratio-derived
+  // number (current × 0.9 for fat loss) shown ONLY as a tappable
+  // suggestion — it is never stored unless the user picks it. `planTargets`
+  // is the live plan summary from the target + pace the user typed.
+  const suggestedTarget = (() => {
+    if (!formData.weight || !formData.goal || !formData.activity) return null
+    try {
+      const t = computeTargets({
+        gender: formData.gender,
+        age: Number(formData.age),
+        heightCm: Number(formData.height),
+        weightKg: Number(formData.weight),
+        activityLevel: ACTIVITY_MAP[formData.activity] || formData.activity,
+        fitnessGoal: GOAL_MAP[formData.goal] || formData.goal,
+        dietType: DIET_MAP[formData.diet] || formData.diet,
+        isPregnant: formData.isPregnant,
+        hasDiabetes: formData.hasDiabetes,
+        hasEatingDisorder: formData.hasEatingDisorder,
+      })
+      return t?.targetWeight ?? null
+    } catch { return null }
+  })()
+
+  const planTargets = (() => {
+    const tw = Number(formData.targetWeight)
+    if (!formData.age || !formData.height || !formData.weight || !formData.goal || !formData.activity) return null
+    if (!Number.isFinite(tw) || tw < 30 || tw > 300) return null
+    try {
+      return computeTargets({
+        gender: formData.gender,
+        age: Number(formData.age),
+        heightCm: Number(formData.height),
+        weightKg: Number(formData.weight),
+        activityLevel: ACTIVITY_MAP[formData.activity] || formData.activity,
+        fitnessGoal: GOAL_MAP[formData.goal] || formData.goal,
+        dietType: DIET_MAP[formData.diet] || formData.diet,
+        isPregnant: formData.isPregnant,
+        hasDiabetes: formData.hasDiabetes,
+        hasEatingDisorder: formData.hasEatingDisorder,
+        targetWeightKg: tw,
+        paceKgPerWeek: formData.pace ? Number(formData.pace) : undefined,
+      })
+    } catch { return null }
+  })()
+
+  const paceOptions = (() => {
+    const g = GOAL_MAP[formData.goal] || formData.goal
+    if (g === 'Fat Loss') return [0.25, 0.5, 0.75, 1]
+    if (g === 'Muscle Building') return [0.25, 0.5]
+    return [] // Maintenance / Athletic Performance — no pace, hold steady
+  })()
+
   return (
       <div className="min-h-screen flex items-center justify-center p-4 relative" style={{ zIndex: 1 }}>
       <ScenicBackdrop />
@@ -209,11 +283,11 @@ export default function OnboardingPage() {
         <div className="h-1 bg-white/10">
           <div
             className="h-full transition-all duration-500 bg-[linear-gradient(90deg,#FF6B5E,#FFB020,#9DCE2C,#22D3EE,#7B61FF)]"
-            style={{ width: `${(currentStep / 5) * 100}%` }}
+            style={{ width: `${(currentStep / 6) * 100}%` }}
           />
         </div>
         <div className="flex justify-center gap-2 mt-4">
-          {[1, 2, 3, 4, 5].map((step) => {
+          {[1, 2, 3, 4, 5, 6].map((step) => {
             const sc = ['#FF6B5E', '#FFB020', '#9DCE2C', '#22D3EE', '#7B61FF'][step - 1]
             return (
             <div
@@ -482,6 +556,96 @@ export default function OnboardingPage() {
                 )}
               </motion.div>
             )}
+
+            {/* STEP 6 — Turn 14: target weight + pace, then the plan summary
+                as a confirmation step. Nothing here is silent: the target is
+                typed by the user (the old ×0.9 number is only a suggestion),
+                the pace drives the calorie deficit, and the summary shows the
+                real computed targets before anything is saved. */}
+            {currentStep === 6 && (
+              <motion.div
+                key="step6"
+                initial={{ x: 50, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: -50, opacity: 0 }}
+                transition={{ duration: 0.3 }}
+              >
+                <h2 className="font-display text-2xl text-[var(--text-primary)] mb-8">
+                  Where are you headed? 🎯
+                </h2>
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-[var(--text-muted)] text-xs font-semibold tracking-wide">TARGET WEIGHT (KG)</label>
+                    <input
+                      type="number"
+                      placeholder="e.g. 65"
+                      value={formData.targetWeight}
+                      onChange={(e) => updateFormData('targetWeight', e.target.value)}
+                      className="input-dark mt-1"
+                    />
+                    {suggestedTarget && !formData.targetWeight && (
+                      <button
+                        type="button"
+                        onClick={() => updateFormData('targetWeight', String(suggestedTarget))}
+                        className="text-xs mt-2 text-[var(--text-muted)] underline underline-offset-2"
+                      >
+                        Suggested for your goal: {suggestedTarget} kg — tap to use it
+                      </button>
+                    )}
+                  </div>
+
+                  {paceOptions.length > 0 ? (
+                    <div>
+                      <label className="text-[var(--text-muted)] text-xs font-semibold tracking-wide">HOW FAST (KG PER WEEK)</label>
+                      <div className="flex flex-wrap gap-3 mt-2">
+                        {paceOptions.map((p) => (
+                          <button
+                            key={p}
+                            onClick={() => updateFormData('pace', String(p))}
+                            className={`px-4 py-2 rounded-full transition-all ${formData.pace === String(p)
+                              ? 'bg-gradient-to-r from-[#7B61FF] to-[#FF6B5E] text-white'
+                              : 'glass text-[var(--text-primary)]'
+                              }`}
+                          >
+                            {p} kg/week
+                          </button>
+                        ))}
+                      </div>
+                      <div className="text-[var(--text-muted)] text-xs mt-2">
+                        1 kg of body fat ≈ 7,700 kcal, so 0.5 kg/week means about 550 kcal/day under your maintenance. Faster than 1 kg/week is never prescribed.
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-[var(--text-muted)] text-sm">
+                      Your goal is to hold steady — no pace needed. Your target is your maintenance plan.
+                    </div>
+                  )}
+                </div>
+
+                {/* Plan summary — the confirmation step. Computed from the
+                    target + pace above with the shared Turn 13 math. */}
+                {planTargets && (
+                  <div className="glass p-4 mt-4" style={{ borderColor: planTargets.safetyGate.active ? 'rgba(255,176,32,0.5)' : undefined }}>
+                    <div className="text-[var(--text-muted)] text-xs font-semibold tracking-wide mb-1">YOUR PLAN</div>
+                    <div className="text-[var(--text-primary)] font-semibold">
+                      {planTargets.calorieGoal.toLocaleString('en-GB')} kcal/day · {planTargets.proteinGoal}g protein · target {planTargets.targetWeight} kg
+                      {planTargets.weeksToTarget
+                        ? ` · ~${planTargets.weeksToTarget} weeks at ${planTargets.paceKgPerWeek} kg/week`
+                        : ' · maintain'}
+                    </div>
+                    <div className="text-[var(--text-muted)] text-xs mt-1">
+                      TDEE ~{planTargets.tdee.toLocaleString('en-GB')} kcal/day (Mifflin-St Jeor) · {planTargets.carbGoal}g carbs · {planTargets.fatGoal}g fat
+                    </div>
+                    {planTargets.warnings.map((w, i) => (
+                      <div key={i} className="text-xs mt-2" style={{ color: '#FFB020' }}>⚠️ {w}</div>
+                    ))}
+                    {planTargets.safetyGate.active && planTargets.safetyGate.reasons.map((r) => (
+                      <div key={r.code} className="text-xs mt-1" style={{ color: '#FFB020' }}>⚕️ {r.text}</div>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            )}
           </AnimatePresence>
 
           {/* Navigation */}
@@ -494,7 +658,7 @@ export default function OnboardingPage() {
             <div className="flex-1" />
             {(stepError || saveError) && <span className="text-red-400 text-sm self-center mr-3">{stepError || saveError}</span>}
             <NeonButton onClick={nextStep} loading={finishing}>
-              {finishing ? 'Saving...' : currentStep === 5 ? "Let's Go! →" : "Continue →"}
+              {finishing ? 'Saving...' : currentStep === 6 ? "Let's Go! →" : "Continue →"}
             </NeonButton>
           </div>
         </GlassCard>

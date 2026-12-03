@@ -7,7 +7,7 @@ import {
   Dumbbell, Sparkles, CalendarDays, ArrowRight, ArrowUpRight, Zap, Target, TrendingUp, Scale
 } from 'lucide-react'
 import CountUp from 'react-countup'
-import api, { getCurrentUser, getTodayNutrition, getWeeklyNutrition, getUserXP, badges, isDemoUser } from '../../lib/api'
+import api, { auth, getCurrentUser, getTodayNutrition, getWeeklyNutrition, getUserXP, badges, isDemoUser } from '../../lib/api'
 import { searchFoods } from '../../lib/foods-db'
 import useIsMobile from '../../lib/useIsMobile'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
@@ -58,6 +58,23 @@ export default function Dashboard() {
   // ── all hooks at the top (never below early returns) ──
   const [user, setUser] = useState({ name: 'Loading...' })
   const [profile, setProfile] = useState(null)
+  // Turn 14 — email verification banner state (session-only dismiss).
+  const [verifyBannerDismissed, setVerifyBannerDismissed] = useState(false)
+  const [verifyMsg, setVerifyMsg] = useState('')
+  const [verifySending, setVerifySending] = useState(false)
+
+  const resendVerification = async () => {
+    setVerifySending(true); setVerifyMsg('')
+    try {
+      await auth.requestVerificationEmail()
+      setVerifyMsg('Verification email sent — check your inbox (link works for 24 hours).')
+    } catch (e) {
+      const status = e.response?.status
+      setVerifyMsg(status === 503
+        ? 'Email verification is not set up yet — the team needs to add a mailer key (Resend/Brevo) before links can be sent.'
+        : (e.response?.data?.error || 'Could not send the verification email — try again.'))
+    } finally { setVerifySending(false) }
+  }
   const [water, setWater] = useState(0)
   const [waterLogs, setWaterLogs] = useState([])
   const [todayNutrition, setTodayNutrition] = useState(null)
@@ -191,15 +208,19 @@ export default function Dashboard() {
   // (Declared here, above its first use in dayScore — a later declaration
   // caused a temporal-dead-zone crash during prerender.)
   const waterGoalGlasses = Math.max(1, Math.round(((profile?.waterGoal ?? stats?.waterGoal ?? 2.5)) * 4))
-  const goalCals = todayNutrition?.goalCalories || stats?.calorieGoal || 2000
-  const proteinGoal = stats?.proteinGoal || 150
+  // Turn 14 — goals are null until onboarding sets them; the old
+  // `|| 2000` / `|| 150` silently scored everyone against a flat default.
+  // A missing goal scores its slice neutrally (no penalty, no credit for
+  // numbers that were never set) — the guard normally prevents this path.
+  const goalCals = todayNutrition?.goalCalories ?? stats?.calorieGoal ?? null
+  const proteinGoal = stats?.proteinGoal ?? null
   const cals = todayNutrition?.calories || 0
   const protein = todayNutrition?.protein || 0
 
-  const calRatio = cals / goalCals
+  const calRatio = goalCals ? cals / goalCals : 0.95
   const dayScore = Math.round(
     40 * Math.max(0, 1 - Math.abs(calRatio - 0.95) / 0.95) +
-    20 * Math.min(protein / proteinGoal, 1) +
+    (proteinGoal ? 20 * Math.min(protein / proteinGoal, 1) : 20) +
     20 * Math.min(water / waterGoalGlasses, 1) +
     20 * Math.min((todayNutrition?.meals?.length || 0) / 3, 1)
   )
@@ -373,6 +394,24 @@ export default function Dashboard() {
       {/* ═══ FROSTED SCENIC BACKDROP — shared component, same on every page ═══ */}
       <ScenicBackdrop />
 
+      {/* Turn 14 — email verification nudge. Shown until the user verifies
+          (or dismisses it for this visit). Demo accounts are exempt — they
+          have no real inbox. Nothing here gates the app: unverified users
+          can still use everything; verification only confirms the address. */}
+      {profile && !isDemoUser(profile) && profile.emailVerified === false && !verifyBannerDismissed && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '18px', padding: '12px 16px', borderRadius: '14px', background: 'rgba(255,176,32,0.10)', border: '1px solid rgba(255,176,32,0.35)' }}>
+          <span style={{ fontSize: '1.1rem' }}>✉️</span>
+          <span style={{ flex: '1 1 220px', fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+            <b>Verify your email</b> — confirm {profile.email} so password resets and account notices reach you.
+            {verifyMsg && <span style={{ display: 'block', marginTop: '4px', color: 'var(--text-muted)' }}>{verifyMsg}</span>}
+          </span>
+          <button onClick={resendVerification} disabled={verifySending} style={{ border: 'none', borderRadius: '99px', padding: '8px 16px', background: '#FFB020', color: '#231303', fontSize: '0.82rem', fontWeight: 700, cursor: verifySending ? 'wait' : 'pointer', opacity: verifySending ? 0.6 : 1 }}>
+            {verifySending ? 'Sending…' : 'Send verification email'}
+          </button>
+          <button onClick={() => setVerifyBannerDismissed(true)} aria-label="Dismiss" style={{ border: 'none', background: 'none', color: 'var(--text-muted)', fontSize: '1rem', cursor: 'pointer', padding: '4px 8px' }}>✕</button>
+        </div>
+      )}
+
       {/* ═══ HEADER ═══ */}
       <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }}
         style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '22px', flexWrap: 'wrap' }}>
@@ -498,7 +537,7 @@ export default function Dashboard() {
           <div style={{ height: '52px', marginBottom: '8px' }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={weekChart} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
-                <YAxis hide domain={[0, Math.max(goalCals, ...weekChart.map(d => d.cal || 0), 1)]} />
+                <YAxis hide domain={[0, Math.max(goalCals || 0, ...weekChart.map(d => d.cal || 0), 1)]} />
                 <Bar dataKey="cal" radius={[4, 4, 4, 4]}>
                   {weekChart.map((d, i) => (
                     <Cell key={i} fill={i === weekChart.length - 1 ? '#FF6B5E' : 'rgba(255, 107, 94,0.35)'} />
@@ -510,7 +549,7 @@ export default function Dashboard() {
           <div style={{ fontSize: '1.45rem', fontWeight: 700, color: '#FF6B5E', fontFamily: "'Clash Display',sans-serif", fontVariantNumeric: 'tabular-nums' }}>
             <CountUp end={cals} duration={1.2} separator="," /> <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)', fontFamily: "'Satoshi',sans-serif" }}>Kcal</span>
           </div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>of {goalCals.toLocaleString('en-GB')} goal</div>
+          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>of {goalCals ? `${goalCals.toLocaleString('en-GB')} goal` : 'no goal set yet'}</div>
           {sectionErrors.nutrition && (
             <div style={{ marginTop: '10px', fontSize: '0.75rem', color: '#FF6B5E' }}>
               {sectionErrors.nutrition}{' '}
@@ -768,18 +807,18 @@ export default function Dashboard() {
               </div>
               {[
                 { label: 'Protein', val: protein, goal: proteinGoal, color: '#15B2CF', unit: 'g' },
-                { label: 'Carbs', val: todayNutrition?.carbs || 0, goal: stats?.carbGoal || 250, color: '#FFB020', unit: 'g' },
-                { label: 'Fat', val: todayNutrition?.fat || 0, goal: stats?.fatGoal || 65, color: '#7B61FF', unit: 'g' },
+                { label: 'Carbs', val: todayNutrition?.carbs || 0, goal: stats?.carbGoal ?? null, color: '#FFB020', unit: 'g' },
+                { label: 'Fat', val: todayNutrition?.fat || 0, goal: stats?.fatGoal ?? null, color: '#7B61FF', unit: 'g' },
               ].map(m => (
                 <div key={m.label} style={{ marginBottom: '16px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
                     <span style={{ color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 600 }}>{m.label}</span>
                     <span style={{ color: m.color, fontSize: '0.85rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                      {m.val}{m.unit} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>/ {m.goal}{m.unit}</span>
+                      {m.val}{m.unit} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>/ {m.goal ? `${m.goal}${m.unit}` : '—'}</span>
                     </span>
                   </div>
                   <div style={{ height: '8px', background: 'var(--track)', borderRadius: '99px', overflow: 'hidden' }}>
-                    <motion.div initial={{ width: 0 }} animate={{ width: `${Math.min(100, (m.val / m.goal) * 100)}%` }}
+                    <motion.div initial={{ width: 0 }} animate={{ width: `${m.goal ? Math.min(100, (m.val / m.goal) * 100) : 0}%` }}
                       transition={{ duration: 1, delay: 0.5 }}
                       style={{ height: '100%', background: m.color, borderRadius: '99px', boxShadow: `0 0 10px ${m.color}55` }} />
                   </div>
@@ -789,9 +828,11 @@ export default function Dashboard() {
                 borderRadius: '14px', background: 'rgba(21, 178, 207,0.08)', border: '1px solid rgba(21, 178, 207,0.18)' }}>
                 <TrendingUp size={15} style={{ color: '#15B2CF', flexShrink: 0 }} />
                 <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
-                  {cals < goalCals
-                    ? <><b style={{ color: '#15B2CF' }}>{Math.round(goalCals - cals).toLocaleString('en-GB')} kcal</b> left — a healthy snack fits your goal.</>
-                    : <>Daily calorie goal reached — nice work.</>}
+                  {!goalCals
+                    ? <>Finish onboarding to get your personal calorie goal.</>
+                    : cals < goalCals
+                      ? <><b style={{ color: '#15B2CF' }}>{Math.round(goalCals - cals).toLocaleString('en-GB')} kcal</b> left — a healthy snack fits your goal.</>
+                      : <>Daily calorie goal reached — nice work.</>}
                 </span>
               </div>
             </motion.div>

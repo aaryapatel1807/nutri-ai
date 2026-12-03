@@ -77,6 +77,32 @@ router.post('/', authMiddleware, async (req, res) => {
   }
 })
 
+// PATCH /api/weight/:id - correct a weight log entry (Turn 14: the delete
+// endpoint existed since Turn 4 but no UI called it, and there was no edit
+// at all — a typo'd weigh-in could never be fixed). Same 30–300 kg bounds
+// as POST; if the edited entry is the latest, the user's current weight
+// follows it so coach/TDEE never read a stale number.
+router.patch('/:id', authMiddleware, async (req, res) => {
+  try {
+    const log = await prisma.weightLog.findUnique({ where: { id: req.params.id } })
+    if (!log) return res.status(404).json({ error: 'Log not found' })
+    if (log.userId !== req.userId) return res.status(403).json({ error: 'Not authorized' })
+
+    const { value: kg, error } = validateWeight(req.body?.weight)
+    if (error) return res.status(400).json({ error })
+
+    const updated = await prisma.weightLog.update({
+      where: { id: req.params.id },
+      data: { weight: kg },
+    })
+    await syncCurrentWeight(req.userId)
+    res.json(updated)
+  } catch (err) {
+    console.error('Update weight log error:', err.message)
+    res.status(500).json({ error: 'Failed to update weight log' })
+  }
+})
+
 // DELETE /api/weight/:id - delete a weight log entry
 router.delete('/:id', authMiddleware, async (req, res) => {
   try {
@@ -85,11 +111,28 @@ router.delete('/:id', authMiddleware, async (req, res) => {
     if (log.userId !== req.userId) return res.status(403).json({ error: 'Not authorized' })
 
     await prisma.weightLog.delete({ where: { id: req.params.id } })
+    // If the deleted entry was the latest, the user's current weight must
+    // fall back to the new latest — otherwise the coach keeps reading a
+    // weight the user just deleted.
+    await syncCurrentWeight(req.userId)
     res.json({ message: 'Weight log deleted' })
   } catch (err) {
     console.error('Delete weight log error:', err.message)
     res.status(500).json({ error: 'Failed to delete weight log' })
   }
 })
+
+// Point User.weight at the newest remaining log (or leave it when the user
+// has no logs left — deleting history must not zero the profile weight).
+async function syncCurrentWeight(userId) {
+  const latest = await prisma.weightLog.findFirst({
+    where: { userId },
+    orderBy: { date: 'desc' },
+    select: { weight: true },
+  })
+  if (latest) {
+    await prisma.user.update({ where: { id: userId }, data: { weight: latest.weight } })
+  }
+}
 
 module.exports = router

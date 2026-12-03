@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import AppSidebar from '../components/shared/AppSidebar'
 import Navbar from '../components/shared/Navbar'
 import PageWrapper from '../components/shared/PageWrapper'
+import OnboardingGuard from '../components/shared/OnboardingGuard'
 import { ThemeProvider } from '../components/shared/ThemeContext'
 import { usePathname } from 'next/navigation'
 
@@ -30,11 +31,12 @@ export default function LayoutContent({ children }) {
   }
 
   if (hideLayout) {
-    return <ThemeProvider>{children}</ThemeProvider>
+    return <ThemeProvider><OnboardingGuard />{children}</ThemeProvider>
   }
 
   return (
     <ThemeProvider>
+      <OnboardingGuard />
       <AppSidebar
         mobileOpen={sidebarOpen}
         onNavigate={() => setSidebarOpen(false)}
