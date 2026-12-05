@@ -116,8 +116,26 @@ model WorkoutExercise {
   duration  Int? // in seconds
   calories  Int?
   workout   Workout @relation(fields: [workoutId], references: [id], onDelete: Cascade)
+  // Turn 19 (P0-4) — per-set log: one row per set actually lifted
+  // (weight × reps), so history shows "80 kg × 5 · 80 kg × 5 · 75 kg × 6"
+  // instead of one flat weight/reps per exercise. sets/reps/weight above
+  // stay as the summary (sets = logged set count, weight = best set).
+  setRows   WorkoutSet[]
 
   @@index([workoutId])
+}
+
+// Turn 19 (P0-4) — one logged set of one exercise in one workout.
+model WorkoutSet {
+  id                String          @id @default(cuid())
+  workoutExerciseId String
+  setNumber         Int // 1-based, in the order the user logged them
+  weight            Float? // kg; null for bodyweight sets
+  reps              Int?
+  createdAt         DateTime        @default(now())
+  exercise          WorkoutExercise @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)
+
+  @@index([workoutExerciseId, setNumber])
 }
 
 // Turn 13 — personal records (best estimated 1RM per exercise), stored

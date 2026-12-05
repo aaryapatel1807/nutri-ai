@@ -4,23 +4,39 @@ const { authMiddleware } = require('../middleware/auth.middleware')
 const { prisma } = require('../prisma.config')
 
 // GET /api/stats - get full user statistics
+//
+// Turn 19 (P0-4) — ONE streak definition, computed here and read by every
+// surface (dashboard + workout page): an "active day" is a day the user
+// logged a meal OR completed a workout. It used to count meal dates only
+// here, while the workout page counted workout days — the two disagreed
+// (dashboard "2-day streak" vs workout page "5-day streak" for the same
+// user). Both pages now read this one number.
 router.get('/', authMiddleware, async (req, res) => {
   try {
-    const [user, totalMeals, totalWorkouts, totalBadges, mealDates] = await Promise.all([
+    const [user, totalMeals, totalWorkouts, totalBadges, mealDates, workoutDates] = await Promise.all([
       prisma.user.findUnique({ where: { id: req.userId } }),
       prisma.meal.count({ where: { userId: req.userId } }),
       prisma.workout.count({ where: { userId: req.userId } }),
       prisma.userBadge.count({ where: { userId: req.userId } }),
-      // Efficient streak calculation: Fetch all unique dates user logged meals
+      // Active days: every unique day with a meal…
       prisma.meal.findMany({
         where: { userId: req.userId },
         select: { date: true },
         orderBy: { date: 'desc' }
-      })
+      }),
+      // …or a completed workout.
+      prisma.workout.findMany({
+        where: { userId: req.userId },
+        select: { completedAt: true },
+        orderBy: { completedAt: 'desc' }
+      }),
     ])
 
     // Group dates by day (YYYY-MM-DD) to count unique days
-    const uniqueDays = [...new Set(mealDates.map(m => m.date.toISOString().split('T')[0]))]
+    const uniqueDays = [...new Set([
+      ...mealDates.map(m => m.date.toISOString().split('T')[0]),
+      ...workoutDates.map(w => w.completedAt.toISOString().split('T')[0]),
+    ])].sort().reverse()
     
     let streak = 0
     if (uniqueDays.length > 0) {

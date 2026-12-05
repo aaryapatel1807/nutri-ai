@@ -189,6 +189,7 @@ export const workouts = {
   getByDate:    (date)       => api.get('/api/workouts'),
   getHistory:   (days)       => api.get('/api/workouts'),
   update:       (id, data)   => api.put(`/api/workouts/${id}`, data),
+  remove:       (id)         => api.delete(`/api/workouts/${id}`),
   markComplete: (id)         => api.post(`/api/workouts/${id}/complete`),
 }
 

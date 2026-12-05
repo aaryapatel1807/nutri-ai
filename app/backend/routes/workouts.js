@@ -5,12 +5,14 @@ const { prisma } = require('../prisma.config')
 const { awardBadge, checkLegend } = require('../utils/badges')
 
 // GET /api/workouts - get all workouts, including per-exercise detail
+// (Turn 19: each exercise carries its per-set rows, so History can show
+// "80 kg × 5 · 80 kg × 5" instead of one flat weight/reps).
 router.get('/', authMiddleware, async (req, res) => {
   try {
     const workouts = await prisma.workout.findMany({
       where: { userId: req.userId },
       orderBy: { completedAt: 'desc' },
-      include: { exercises: true },
+      include: { exercises: { include: { setRows: { orderBy: { setNumber: 'asc' } } } } },
     })
     res.json(workouts)
   } catch (err) {
@@ -59,10 +61,45 @@ function parseWorkoutNumber(value, field) {
 
 // Validate one exercise entry: name required; sets/reps non-negative ints;
 // weight non-negative number. Returns { value } or { error }.
+//
+// Turn 19 (P0-4) — per-set form: `sets` may ALSO be an array of
+// { weight, reps } rows (one per set actually lifted). Then the result
+// carries a separate `setRows` array (never inside `value`, so the legacy
+// deepEqual tests keep passing): the stored exercise row summarises it as
+// sets = logged set count, weight = best set, reps = reps at the best set.
+// The legacy flat form ({ sets: 4, reps: 8, weight: 80 }) is unchanged.
 function parseWorkoutExercise(ex, i) {
   if (!ex || typeof ex !== 'object') return { error: `exercises[${i}] must be an object` }
   if (!ex.name || typeof ex.name !== 'string') return { error: `exercises[${i}].name is required` }
   const out = { name: ex.name.trim() }
+  if (Array.isArray(ex.sets)) {
+    if (ex.sets.length === 0) return { error: `exercises[${i}].sets must not be empty` }
+    if (ex.sets.length > 20) return { error: `exercises[${i}].sets: at most 20 sets per exercise` }
+    const setRows = []
+    for (let s = 0; s < ex.sets.length; s++) {
+      const row = ex.sets[s]
+      if (!row || typeof row !== 'object') return { error: `exercises[${i}].sets[${s}] must be an object` }
+      let weight = null
+      let reps = null
+      if (row.weight !== undefined && row.weight !== null && row.weight !== '') {
+        const w = Number(row.weight)
+        if (!Number.isFinite(w) || w < 0) return { error: `exercises[${i}].sets[${s}].weight must be a non-negative number` }
+        weight = w
+      }
+      if (row.reps !== undefined && row.reps !== null && row.reps !== '') {
+        const r = Number(row.reps)
+        if (!Number.isFinite(r) || r < 0) return { error: `exercises[${i}].sets[${s}].reps must be a non-negative number` }
+        reps = Math.floor(r)
+      }
+      if (weight == null && reps == null) return { error: `exercises[${i}].sets[${s}] needs a weight or reps` }
+      setRows.push({ setNumber: s + 1, weight, reps })
+    }
+    out.sets = setRows.length
+    const best = setRows.reduce((b, r) => ((r.weight ?? -1) > (b.weight ?? -1) ? r : b), setRows[0])
+    if (best.weight != null) out.weight = best.weight
+    if (best.reps != null) out.reps = best.reps
+    return { value: out, setRows }
+  }
   for (const [field, intOnly] of [['sets', true], ['reps', true], ['duration', true], ['calories', true]]) {
     if (ex[field] === undefined || ex[field] === null || ex[field] === '') continue
     const n = Number(ex[field])
@@ -77,6 +114,39 @@ function parseWorkoutExercise(ex, i) {
   return { value: out }
 }
 
+// Validate an exercises array for POST/PUT. Returns { rows, setRowsByIndex }
+// or { error }. `rows` are the WorkoutExercise create-data; `setRowsByIndex`
+// maps the exercise index to its per-set rows (empty when the legacy flat
+// form was sent).
+function parseExerciseList(exercises) {
+  if (exercises === undefined) return { rows: null, setRowsByIndex: {} }
+  if (!Array.isArray(exercises)) return { error: 'exercises must be an array' }
+  if (exercises.length > 100) return { error: 'At most 100 exercises per workout' }
+  const rows = []
+  const setRowsByIndex = {}
+  for (let i = 0; i < exercises.length; i++) {
+    const parsed = parseWorkoutExercise(exercises[i], i)
+    if (parsed.error) return { error: parsed.error }
+    rows.push(parsed.value)
+    if (parsed.setRows) setRowsByIndex[i] = parsed.setRows
+  }
+  return { rows, setRowsByIndex }
+}
+
+// Turn 19 — build the nested `sets` create-data for an exercise row.
+// Returns undefined on a client generated before the WorkoutSet model
+// (stale local dev server): the exercise row still saves, the per-set
+// detail is skipped and the gap is logged instead of 500ing. Production
+// regenerates the client in vercel-build, so this only ever fires locally.
+function nestedSetRows(setRows) {
+  if (!setRows || !setRows.length) return undefined
+  if (!prisma.workoutSet) {
+    console.warn('WorkoutSet model missing from Prisma client — per-set rows skipped; regenerate the client')
+    return undefined
+  }
+  return { create: setRows }
+}
+
 // POST /api/workouts - log completed workout, including per-exercise detail
 // (sets/reps/weight) as WorkoutExercise rows so history survives device changes.
 router.post('/', authMiddleware, async (req, res) => {
@@ -89,14 +159,12 @@ router.post('/', authMiddleware, async (req, res) => {
     if (cal && cal.error) return res.status(400).json({ error: cal.error })
 
     let exerciseRows = []
+    let setRowsByIndex = {}
     if (exercises !== undefined) {
-      if (!Array.isArray(exercises)) return res.status(400).json({ error: 'exercises must be an array' })
-      if (exercises.length > 100) return res.status(400).json({ error: 'At most 100 exercises per workout' })
-      for (let i = 0; i < exercises.length; i++) {
-        const parsed = parseWorkoutExercise(exercises[i], i)
-        if (parsed.error) return res.status(400).json({ error: parsed.error })
-        exerciseRows.push(parsed.value)
-      }
+      const parsed = parseExerciseList(exercises)
+      if (parsed.error) return res.status(400).json({ error: parsed.error })
+      exerciseRows = parsed.rows
+      setRowsByIndex = parsed.setRowsByIndex
     }
 
     const workout = await prisma.workout.create({
@@ -107,9 +175,14 @@ router.post('/', authMiddleware, async (req, res) => {
         calories:   cal ? cal.value : 0,
         category:   category || 'Strength',
         difficulty: difficulty || 'Intermediate',
-        exercises: exerciseRows.length ? { create: exerciseRows } : undefined,
+        exercises: exerciseRows.length ? {
+          create: exerciseRows.map((row, i) => {
+            const nested = nestedSetRows(setRowsByIndex[i])
+            return nested ? { ...row, setRows: nested } : row
+          }),
+        } : undefined,
       },
-      include: { exercises: true },
+      include: { exercises: { include: { setRows: { orderBy: { setNumber: 'asc' } } } } },
     })
 
     // Real unlock triggers (previously only First Bite, on meals, had any).
@@ -129,10 +202,15 @@ router.post('/', authMiddleware, async (req, res) => {
   }
 })
 
-// PUT /api/workouts/:id - update a workout
+// PUT /api/workouts/:id - update a workout. Header fields (name/duration/
+// calories/category/difficulty) update in place; when `exercises` is
+// supplied, the per-exercise detail is REPLACED wholesale (old rows are
+// deleted — cascade takes their set rows — and the new list is created).
+// This is what the History view's Edit wires to. Validation is the same
+// as POST, including the per-set form.
 router.put('/:id', authMiddleware, async (req, res) => {
   try {
-    const { name, duration, calories, category, difficulty } = req.body
+    const { name, duration, calories, category, difficulty, exercises } = req.body
     const existing = await prisma.workout.findFirst({
       where: { id: req.params.id, userId: req.userId }
     })
@@ -149,9 +227,33 @@ router.put('/:id', authMiddleware, async (req, res) => {
     if (cal && cal.error) return res.status(400).json({ error: cal.error })
     if (cal) data.calories = cal.value
 
+    let exerciseRows = null
+    let setRowsByIndex = {}
+    if (exercises !== undefined) {
+      const parsed = parseExerciseList(exercises)
+      if (parsed.error) return res.status(400).json({ error: parsed.error })
+      exerciseRows = parsed.rows
+      setRowsByIndex = parsed.setRowsByIndex
+    }
+
+    // One nested update is atomic by itself: deleteMany + create runs in a
+    // single transaction, so a failed exercise list can never leave the
+    // workout half-replaced.
+    const updateData = { ...data }
+    if (exerciseRows !== null) {
+      updateData.exercises = {
+        deleteMany: {},
+        create: exerciseRows.map((row, i) => {
+          const nested = nestedSetRows(setRowsByIndex[i])
+          return nested ? { ...row, setRows: nested } : row
+        }),
+      }
+    }
+
     const workout = await prisma.workout.update({
       where: { id: req.params.id },
-      data,
+      data: updateData,
+      include: { exercises: { include: { setRows: { orderBy: { setNumber: 'asc' } } } } },
     })
     res.json(workout)
   } catch (err) {

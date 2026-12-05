@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { workouts as workoutsApi, auth } from '../../lib/api'
+import api, { workouts as workoutsApi, auth } from '../../lib/api'
 import { motion, AnimatePresence } from 'framer-motion'
 import confetti from 'canvas-confetti'
 import useIsMobile from '../../lib/useIsMobile'
@@ -317,16 +317,6 @@ const WORKOUTS = [
   },
 ]
 
-const WEEKLY_PLAN = [
-  { day:'Mon', workout:'Upper Body Strength', status:'done' },
-  { day:'Tue', workout:'HIIT Cardio Blast',   status:'done' },
-  { day:'Wed', workout:'Lower Body Power',    status:'done' },
-  { day:'Thu', workout:'Rest Day',            status:'rest' },
-  { day:'Fri', workout:'Pull Day',            status:'active' },
-  { day:'Sat', workout:'Core Destroyer',      status:'upcoming' },
-  { day:'Sun', workout:'Yoga Flow',           status:'upcoming' },
-]
-
 const CATEGORIES = ['All','Strength','Cardio','Core','Flexibility','Functional','Calisthenics','Athletic','Combat']
 const DIFFICULTIES = ['All','Beginner','Intermediate','Advanced']
 const EQUIPMENT = ['All','None','Minimal','Bar','Gym','Mat','Open Space','Bag/Gloves']
@@ -357,6 +347,28 @@ export default function WorkoutPage() {
   useEffect(() => () => { if (finishArmTimer.current) clearTimeout(finishArmTimer.current) }, [])
   const [myWorkouts, setMyWorkouts] = useState([])
 
+  // Turn 19 — one streak, from GET /api/stats (meal OR workout day). The
+  // page used to compute its own workout-only streak and disagreed with
+  // the dashboard; the server number wins when loaded, the local count is
+  // only the fallback.
+  const [serverStreak, setServerStreak] = useState(null)
+  // Turn 19 — History edit/delete state.
+  const [editingId, setEditingId] = useState(null)
+  const [editForm, setEditForm] = useState(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
+  const [historyMsg, setHistoryMsg] = useState('')
+  const [historyBusy, setHistoryBusy] = useState(false)
+
+  // Turn 19 — auth guard: this page used to render logged out and only
+  // fail at Finish with a 401. No token → sign-in, before anything loads.
+  useEffect(() => {
+    try {
+      const t = localStorage.getItem('nutriai_token')
+      if (!t || t === 'undefined' || t === 'null') { window.location.href = '/'; return }
+    } catch { window.location.href = '/'; return }
+    api.get('/api/stats').then(r => { if (typeof r.data?.streak === 'number') setServerStreak(r.data.streak) }).catch(() => {})
+  }, [])
+
   // Real workout history for stats + heatmap
   const loadMyWorkouts = async () => {
     try {
@@ -378,7 +390,7 @@ export default function WorkoutPage() {
   const [plateTarget, setPlateTarget] = useState(100)
   const [plateBar, setPlateBar] = useState(20)
   const [prCelebration, setPrCelebration] = useState([])
-  const [exInputs, setExInputs] = useState({}) // idx → { weight, reps } working-set input during active workout
+  const [exSets, setExSets] = useState({}) // idx → [{ weight, reps }] logged sets during the active workout (Turn 19: per-set, not one flat weight/reps per exercise)
   const [detailWeights, setDetailWeights] = useState({}) // idx → weight input inside the detail modal
   const [realPRs, setRealPRs] = useState({})
   // Turn 13 — the user's real bodyweight drives MET calories, and the
@@ -422,10 +434,40 @@ export default function WorkoutPage() {
     return () => clearInterval(interval)
   }, [timerRunning])
 
+  // Turn 19 — rest over: beep + vibrate. A timer that ends silently is
+  // missed mid-set. The skip button sets restSkippedRef so a manual skip
+  // does not beep; both are best-effort and wrapped so a blocked
+  // AudioContext never breaks the page.
+  const prevRestRef = useRef(null)
+  const restSkippedRef = useRef(false)
   useEffect(() => {
     let interval
     if (restTimer > 0) interval = setInterval(() => setRestTimer(t => t-1), 1000)
     return () => clearInterval(interval)
+  }, [restTimer])
+  useEffect(() => {
+    if (restTimer === 0 && prevRestRef.current > 0 && !restSkippedRef.current) {
+      try { navigator.vibrate?.([150, 80, 150]) } catch {}
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext
+        if (Ctx) {
+          const ctx = new Ctx()
+          const beep = (at) => {
+            const o = ctx.createOscillator(); const g = ctx.createGain()
+            o.type = 'sine'; o.frequency.value = 880
+            g.gain.setValueAtTime(0.0001, ctx.currentTime + at)
+            g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + at + 0.02)
+            g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.35)
+            o.connect(g); g.connect(ctx.destination)
+            o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.4)
+          }
+          beep(0); beep(0.4)
+          setTimeout(() => { try { ctx.close() } catch {} }, 1200)
+        }
+      } catch {}
+    }
+    if (restTimer === 0) restSkippedRef.current = false
+    prevRestRef.current = restTimer
   }, [restTimer])
 
   const fmt = s => `${Math.floor(s/60).toString().padStart(2,'0')}:${(s%60).toString().padStart(2,'0')}`
@@ -495,10 +537,17 @@ export default function WorkoutPage() {
       kcal += Number(w.calories) || 0
       mins += Number(w.duration) || 0
       for (const ex of (w.exercises || [])) {
-        const wt = Number(ex.weight) || 0
-        const reps = Number(ex.reps) || 0
-        const sets = Number(ex.sets) || 1
-        volume += sets * reps * wt
+        // Turn 19 — volume from the per-set rows when present (each set's
+        // own weight × reps); the flat summary is only the fallback for
+        // sessions logged before per-set rows existed.
+        if (Array.isArray(ex.setRows) && ex.setRows.length) {
+          for (const r of ex.setRows) volume += (Number(r.weight) || 0) * (Number(r.reps) || 0)
+        } else {
+          const wt = Number(ex.weight) || 0
+          const reps = Number(ex.reps) || 0
+          const sets = Number(ex.sets) || 1
+          volume += sets * reps * wt
+        }
       }
     }
     const hrs = Math.floor(mins / 60)
@@ -509,6 +558,108 @@ export default function WorkoutPage() {
     }
   }, [myWorkouts])
   const stablePct = (str) => 40 + (str.split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % 61)
+
+  // ─── Turn 19 (P0-4) helpers ───
+  // Last session's sets for an exercise, for prefill + "last time" hints.
+  // Searches real history (newest first) for the same exercise name:
+  // per-set rows when present, else the flat weight/reps summary.
+  const lastSetsFor = (exName) => {
+    for (const w of myWorkouts) {
+      const ex = (w.exercises || []).find(e => e.name === exName)
+      if (!ex) continue
+      if (Array.isArray(ex.setRows) && ex.setRows.length)
+        return ex.setRows.map(r => ({ weight: r.weight ?? '', reps: r.reps ?? '' }))
+      if (ex.weight != null || ex.reps != null)
+        return [{ weight: ex.weight ?? '', reps: ex.reps ?? '' }]
+      return null
+    }
+    return null
+  }
+
+  // This week, for real: Mon–Sun of the current week from the user's
+  // logged sessions. The old grid was hardcoded (Mon–Wed 'done' for
+  // everyone). Status: done = ≥1 session logged, active = today,
+  // rest = past day with nothing logged, upcoming = future day.
+  const currentWeek = useMemo(() => {
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    const monday = new Date(today); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+    return names.map((day, i) => {
+      const d = new Date(monday); d.setDate(d.getDate() + i)
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+      const sessions = myWorkouts.filter(w => {
+        const wd = new Date(w.completedAt || w.createdAt || w.date)
+        return !isNaN(wd) && `${wd.getFullYear()}-${wd.getMonth()}-${wd.getDate()}` === key
+      })
+      const isToday = d.getTime() === today.getTime()
+      const status = sessions.length ? 'done' : isToday ? 'active' : d > today ? 'upcoming' : 'rest'
+      return { day, date: d, sessions, kcal: sessions.reduce((a, s) => a + (Number(s.calories) || 0), 0), status }
+    })
+  }, [myWorkouts])
+
+  // One exercise's logged sets, as a readable line for History.
+  const formatSets = (ex) => {
+    if (Array.isArray(ex.setRows) && ex.setRows.length)
+      return ex.setRows.map(r => `${r.weight != null ? `${r.weight} kg` : 'BW'} × ${r.reps ?? '–'}`).join(' · ')
+    if (ex.sets || ex.reps || ex.weight != null)
+      return `${ex.sets ?? '–'}×${ex.reps ?? '–'}${ex.weight != null ? ` @ ${ex.weight} kg` : ''}`
+    return '—'
+  }
+
+  // History edit: open the inline editor for one logged session.
+  const startEdit = (w) => {
+    setEditingId(w.id)
+    setConfirmDeleteId(null)
+    setHistoryMsg('')
+    setEditForm({
+      name: w.name, duration: w.duration, calories: w.calories,
+      exercises: (w.exercises || []).map(ex => ({
+        name: ex.name,
+        sets: (Array.isArray(ex.setRows) && ex.setRows.length)
+          ? ex.setRows.map(r => ({ weight: r.weight ?? '', reps: r.reps ?? '' }))
+          : [{ weight: ex.weight ?? '', reps: ex.reps ?? '' }],
+      })),
+    })
+  }
+  const saveEdit = async () => {
+    if (!editingId || !editForm) return
+    setHistoryBusy(true); setHistoryMsg('')
+    try {
+      const exercises = editForm.exercises.map(ex => {
+        const rows = ex.sets.map(s => ({
+          weight: s.weight === '' || s.weight == null ? null : Number(s.weight),
+          reps: s.reps === '' || s.reps == null ? null : Math.floor(Number(s.reps)),
+        })).filter(s => (s.weight != null && Number.isFinite(s.weight)) || (s.reps != null && Number.isFinite(s.reps)))
+        return rows.length ? { name: ex.name, sets: rows } : { name: ex.name }
+      })
+      await workoutsApi.update(editingId, {
+        name: editForm.name,
+        duration: Number(editForm.duration) || 0,
+        calories: Number(editForm.calories) || 0,
+        exercises,
+      })
+      setEditingId(null); setEditForm(null)
+      setHistoryMsg('Workout updated.')
+      await loadMyWorkouts()
+    } catch (e) {
+      setHistoryMsg(e?.response?.data?.error || 'Could not update this workout.')
+    } finally { setHistoryBusy(false) }
+  }
+  const handleDeleteWorkout = async (id) => {
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id)
+      setTimeout(() => setConfirmDeleteId(null), 5000)
+      return
+    }
+    setConfirmDeleteId(null); setHistoryBusy(true); setHistoryMsg('')
+    try {
+      await workoutsApi.remove(id)
+      setHistoryMsg('Workout deleted.')
+      await loadMyWorkouts()
+    } catch (e) {
+      setHistoryMsg(e?.response?.data?.error || 'Could not delete this workout.')
+    } finally { setHistoryBusy(false) }
+  }
 
 
   const filtered = WORKOUTS.filter(w => {
@@ -526,6 +677,14 @@ export default function WorkoutPage() {
     setTimerRunning(true)
     setCurrentIdx(0)
     setSelected(null)
+    // Turn 19 — prefill each exercise's set rows from the last session
+    // that logged it ("last time: 80 kg × 5"), else one empty row.
+    const prefill = {}
+    w.exercises.forEach((ex, idx) => {
+      const last = lastSetsFor(ex.name)
+      prefill[idx] = last && last.length ? last.map(s => ({ ...s })) : [{ weight: '', reps: '' }]
+    })
+    setExSets(prefill)
   }
 
   const doneExercise = (idx, rest) => {
@@ -545,9 +704,16 @@ export default function WorkoutPage() {
     ? (workoutCalories({ category: activeWorkout.category, weightKg: bodyWeightKg ?? 70, durationMin: Math.max(1, Math.round(timer / 60)) }) ?? 0)
     : 0
 
-  // ─── Finish workout: log it, detect PRs from working-set inputs, persist session ───
+  // ─── Finish workout: log it, detect PRs from logged sets, persist session ───
   const finishWorkout = async () => {
     if (!activeWorkout || finishing) return
+    // Turn 19 — belt and braces with the page-level guard: never attempt
+    // a save with no token (the old flow rendered logged out and failed
+    // here with a 401 after the whole workout).
+    try {
+      const t = localStorage.getItem('nutriai_token')
+      if (!t || t === 'undefined' || t === 'null') { window.location.href = '/'; return }
+    } catch { window.location.href = '/'; return }
     // First tap arms the button (5 s window); second tap actually saves.
     // No window.confirm() — it is silently dismissed in headless / cloud
     // browsers, which made Finish a dead end with zero feedback.
@@ -557,23 +723,37 @@ export default function WorkoutPage() {
     setFinishing(true)
     setFinishError('')
 
-    // PR detection: best Epley 1RM per completed exercise from the user's working-set inputs.
-    // (Computed here, but only SAVED after the backend confirms — otherwise a
-    // failed save followed by a retry would award/duplicate PRs and recap logs.)
+    // PR detection: best Epley 1RM across the LOGGED SETS of each completed
+    // exercise. (Computed here, but only SAVED after the backend confirms —
+    // otherwise a failed save followed by a retry would award/duplicate
+    // PRs and recap logs.)
     const pendingPRs = []
     const prs = loadPRs()
     const sessionExercises = []
     for (const idx of completedExercises) {
       const ex = activeWorkout.exercises[idx]
-      const input = exInputs[idx] || {}
-      const weight = Number(input.weight)
-      const reps = Number(input.reps) || parseReps(ex.reps)
-      sessionExercises.push({ name: ex.name, sets: ex.sets || null, weight: Number.isFinite(weight) ? weight : null, reps })
-      const oneRM = epley1RM(weight, reps)
-      if (oneRM == null) continue
+      // Turn 19 — per-set rows, not one flat weight/reps. Empty rows are
+      // dropped; an exercise with no logged sets is still recorded (flat
+      // template sets/reps, no weight) so the session is complete.
+      const rows = (exSets[idx] || []).map(s => ({
+        weight: s.weight === '' || s.weight == null ? null : Number(s.weight),
+        reps: s.reps === '' || s.reps == null ? null : Math.floor(Number(s.reps)),
+      })).filter(s => (s.weight != null && Number.isFinite(s.weight)) || (s.reps != null && Number.isFinite(s.reps)))
+      if (rows.length) {
+        sessionExercises.push({ name: ex.name, sets: rows })
+      } else {
+        sessionExercises.push({ name: ex.name, sets: ex.sets || null, reps: parseReps(ex.reps) })
+      }
+      let bestOneRM = null
+      let bestSet = null
+      for (const r of rows) {
+        const oneRM = epley1RM(r.weight, r.reps ?? parseReps(ex.reps))
+        if (oneRM != null && (bestOneRM == null || oneRM > bestOneRM)) { bestOneRM = oneRM; bestSet = r }
+      }
+      if (bestOneRM == null) continue
       const prev = prs[ex.name]
-      if (!prev || oneRM > prev.oneRM) {
-        pendingPRs.push({ name: ex.name, oneRM, prev: prev ? prev.oneRM : null, weight, reps })
+      if (!prev || bestOneRM > prev.oneRM) {
+        pendingPRs.push({ name: ex.name, oneRM: bestOneRM, prev: prev ? prev.oneRM : null, weight: bestSet.weight, reps: bestSet.reps })
       }
     }
 
@@ -614,7 +794,7 @@ export default function WorkoutPage() {
       setFinishError('')
       setFinishSuccess(`✅ ${activeWorkout.name} saved — ${completedExercises.length} exercise${completedExercises.length === 1 ? '' : 's'}, ${totalVolume} kcal, ${Math.max(1, Math.round(timer / 60))} min.`)
       setTimeout(() => setFinishSuccess(''), 8000)
-      setTimerRunning(false); setActiveWorkout(null); setExInputs({})
+      setTimerRunning(false); setActiveWorkout(null); setExSets({})
     } catch (e) {
       console.error('Failed to log workout:', e.message)
       setFinishError('Could not save this workout — your session is kept. Check your connection and tap Finish again.')
@@ -807,7 +987,7 @@ export default function WorkoutPage() {
                             fontSize:'2.5rem', fontWeight:900,
                           }}
                         >{restTimer}s</motion.div>
-                        <button onClick={() => setRestTimer(0)} style={{
+                        <button onClick={() => { restSkippedRef.current = true; setRestTimer(0) }} style={{
                           background:'rgba(181, 224, 74,0.15)',
                           border:'1px solid rgba(181, 224, 74,0.3)',
                           borderRadius:'10px', padding:'8px 16px',
@@ -857,12 +1037,28 @@ export default function WorkoutPage() {
                               <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>
                                 {ex.sets}×{ex.reps} · {ex.rest}s rest
                               </div>
-                              {/* Working-set input → live Epley 1RM (feeds PR detection on finish) */}
+                              {/* Turn 19 — per-set logging: one weight × reps row
+                                  per set actually lifted, prefilled from the
+                                  last session that logged this exercise. The
+                                  best set feeds live Epley 1RM + PR detection. */}
                               {!done && (() => {
-                                const inp = exInputs[idx] || {}
-                                const oneRM = epley1RM(inp.weight, inp.reps || parseReps(ex.reps))
+                                const rows = exSets[idx] || [{ weight: '', reps: '' }]
+                                const last = lastSetsFor(ex.name)
                                 const prevPR = realPRs[ex.name]
-                                const setInp = (k, v) => setExInputs(p => ({ ...p, [idx]: { ...(p[idx] || {}), [k]: v } }))
+                                const setRow = (si, k, v) => setExSets(p => {
+                                  const cur = [...(p[idx] || [{ weight: '', reps: '' }])]
+                                  cur[si] = { ...cur[si], [k]: v }
+                                  return { ...p, [idx]: cur }
+                                })
+                                const addSet = () => setExSets(p => ({ ...p, [idx]: [...(p[idx] || []), { weight: '', reps: '' }] }))
+                                const removeSet = (si) => setExSets(p => {
+                                  const cur = (p[idx] || []).filter((_, j) => j !== si)
+                                  return { ...p, [idx]: cur.length ? cur : [{ weight: '', reps: '' }] }
+                                })
+                                const bestOneRM = rows.reduce((best, r) => {
+                                  const v = epley1RM(r.weight, r.reps || parseReps(ex.reps))
+                                  return v != null && (best == null || v > best) ? v : best
+                                }, null)
                                 const mini = {
                                   width:'64px', background:'var(--shadow-color)',
                                   border:'1px solid var(--border)', borderRadius:'8px',
@@ -871,32 +1067,45 @@ export default function WorkoutPage() {
                                   fontVariantNumeric:'tabular-nums'
                                 }
                                 return (
-                                  <div
-                                    style={{ display:'flex', alignItems:'center', gap:'6px', marginTop:'8px', flexWrap:'wrap' }}
-                                    onClick={e => e.stopPropagation()}
-                                  >
-                                    <input type="number" min="0" step="0.5" placeholder="kg" aria-label={`${ex.name} weight in kg`}
-                                      value={inp.weight || ''} onChange={e => setInp('weight', e.target.value)} style={mini} />
-                                    <span style={{ color:'var(--text-muted)', fontSize:'0.75rem' }}>×</span>
-                                    <input type="number" min="0" step="1" placeholder={String(parseReps(ex.reps) || 'reps')} aria-label={`${ex.name} reps`}
-                                      value={inp.reps || ''} onChange={e => setInp('reps', e.target.value)} style={mini} />
-                                    {oneRM != null && (
-                                      <span style={{
-                                        background:'rgba(122,168,30,0.12)', border:'1px solid rgba(122,168,30,0.35)',
-                                        borderRadius:'99px', padding:'3px 10px',
-                                        color:'#7AA81E', fontSize:'0.7rem', fontWeight:700,
-                                        fontVariantNumeric:'tabular-nums'
-                                      }}>1RM ≈ {oneRM} kg</span>
+                                  <div style={{ marginTop:'8px' }} onClick={e => e.stopPropagation()}>
+                                    {last && (
+                                      <div style={{ color:'var(--text-muted)', fontSize:'0.7rem', marginBottom:'6px' }}>
+                                        Last time: {last.map(s => `${s.weight === '' ? '–' : `${s.weight} kg`} × ${s.reps === '' ? '–' : s.reps}`).join(' · ')}
+                                      </div>
                                     )}
-                                    {prevPR && (
-                                      <span style={{ color:'var(--text-muted)', fontSize:'0.68rem' }} title={`Set ${new Date(prevPR.date).toLocaleDateString('en-GB')}`}>
-                                        🏆 PR {prevPR.oneRM} kg
-                                        {/* Turn 13 progression: last time X, try X+2.5 kg */}
-                                        {nextWeightKg(prevPR.weight) != null && (
-                                          <> · try {nextWeightKg(prevPR.weight)} kg next</>
+                                    {rows.map((r, si) => (
+                                      <div key={si} style={{ display:'flex', alignItems:'center', gap:'6px', marginBottom:'6px', flexWrap:'wrap' }}>
+                                        <span style={{ color:'var(--text-muted)', fontSize:'0.7rem', width:'34px', flexShrink:0 }}>Set {si + 1}</span>
+                                        <input type="number" min="0" step="0.5" placeholder="kg" aria-label={`${ex.name} set ${si + 1} weight in kg`}
+                                          value={r.weight ?? ''} onChange={e => setRow(si, 'weight', e.target.value)} style={mini} />
+                                        <span style={{ color:'var(--text-muted)', fontSize:'0.75rem' }}>×</span>
+                                        <input type="number" min="0" step="1" placeholder={String(parseReps(ex.reps) || 'reps')} aria-label={`${ex.name} set ${si + 1} reps`}
+                                          value={r.reps ?? ''} onChange={e => setRow(si, 'reps', e.target.value)} style={mini} />
+                                        {rows.length > 1 && (
+                                          <button onClick={() => removeSet(si)} aria-label={`Remove set ${si + 1}`} style={{ background:'none', border:'none', color:'var(--text-muted)', cursor:'pointer', fontSize:'0.8rem', padding:'2px 6px' }}>✕</button>
                                         )}
-                                      </span>
-                                    )}
+                                      </div>
+                                    ))}
+                                    <div style={{ display:'flex', alignItems:'center', gap:'8px', flexWrap:'wrap' }}>
+                                      <button onClick={addSet} style={{ background:'var(--border)', border:'1px solid var(--border)', borderRadius:'8px', padding:'4px 10px', color:'var(--text-muted)', cursor:'pointer', fontSize:'0.72rem', fontWeight:600 }}>+ Add set</button>
+                                      {bestOneRM != null && (
+                                        <span style={{
+                                          background:'rgba(122,168,30,0.12)', border:'1px solid rgba(122,168,30,0.35)',
+                                          borderRadius:'99px', padding:'3px 10px',
+                                          color:'#7AA81E', fontSize:'0.7rem', fontWeight:700,
+                                          fontVariantNumeric:'tabular-nums'
+                                        }}>1RM ≈ {bestOneRM} kg</span>
+                                      )}
+                                      {prevPR && (
+                                        <span style={{ color:'var(--text-muted)', fontSize:'0.68rem' }} title={`Set ${new Date(prevPR.date).toLocaleDateString('en-GB')}`}>
+                                          🏆 PR {prevPR.oneRM} kg
+                                          {/* Turn 13 progression: last time X, try X+2.5 kg */}
+                                          {nextWeightKg(prevPR.weight) != null && (
+                                            <> · try {nextWeightKg(prevPR.weight)} kg next</>
+                                          )}
+                                        </span>
+                                      )}
+                                    </div>
                                   </div>
                                 )
                               })()}
@@ -996,7 +1205,7 @@ export default function WorkoutPage() {
               {/* Stats row */}
               <div style={{ display:'flex', gap:'12px', flexWrap:'wrap' }}>
                 {[
-                  { icon:'🔥', label:'Streak',    val:`${workoutStats.streak} day${workoutStats.streak === 1 ? '' : 's'}`, color:'#7AA81E' },
+                  { icon:'🔥', label:'Streak',    val:`${serverStreak ?? workoutStats.streak} day${(serverStreak ?? workoutStats.streak) === 1 ? '' : 's'}`, color:'#7AA81E' },
                   { icon:'💪', label:'This Week',  val:`${workoutStats.weekSessions} session${workoutStats.weekSessions === 1 ? '' : 's'}`, color:'#7B61FF' },
                   { icon:'⚡', label:'Burned',     val:`${workoutStats.totalKcal.toLocaleString()} kcal`, color:'#FF6B5E' },
                   { icon:'🏆', label:'Logged',     val:`${workoutStats.total} workout${workoutStats.total === 1 ? '' : 's'}`, color:'#FFD700' },
@@ -1021,6 +1230,7 @@ export default function WorkoutPage() {
               {[
                 { id:'workouts',  label:'🏋️ Workouts',    count:WORKOUTS.length },
                 { id:'weekly',    label:'📅 Weekly Plan',  count:7 },
+                { id:'history',   label:'🕘 History',      count: myWorkouts.length },
                 { id:'muscles',   label:'💪 Muscle Map',   count:6 },
                 { id:'prs',       label:'🏆 Personal Records', count:Object.keys(realPRs).length },
                 { id:'progress',  label:'📈 Progress',     count:null },
@@ -1324,8 +1534,11 @@ export default function WorkoutPage() {
                 animate={{ opacity:1, y:0 }}
                 exit={{ opacity:0, y:-20 }}
               >
+                {/* Turn 19 — this week, for real: Mon–Sun from the user's
+                    logged sessions. The old grid was hardcoded (Mon–Wed
+                    'done' for everyone). */}
                 <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', gap:'12px', marginBottom:'24px' }}>
-                  {WEEKLY_PLAN.map((day, i) => {
+                  {currentWeek.map((day, i) => {
                     const statusColor = day.status==='done' ? '#9DCE2C'
                       : day.status==='active' ? '#7B61FF'
                       : day.status==='rest' ? '#4B5563'
@@ -1361,17 +1574,17 @@ export default function WorkoutPage() {
                             : '⏳'}
                           </div>
                           <div style={{ color:'var(--text-faint)', fontSize:'0.72rem', fontWeight:600, marginBottom:'6px', lineHeight:1.3 }}>
-                            {day.workout}
+                            {day.sessions.length
+                              ? day.sessions.map(s => s.name).join(' · ')
+                              : day.status==='rest' ? 'Rest day'
+                              : day.status==='upcoming' ? 'Not yet'
+                              : 'Nothing logged yet'}
                           </div>
-                          {(() => {
-                            const planWorkout = WORKOUTS.find(w => w.name === day.workout)
-                            const planKcal = planWorkout ? kcalFor(planWorkout) : null
-                            return planKcal != null ? (
-                              <div style={{ color: statusColor, fontSize:'0.7rem', fontWeight:700 }}>
-                                ~{planKcal} kcal{bodyWeightKg == null ? ' (at 70 kg)' : ''}
-                              </div>
-                            ) : null
-                          })()}
+                          {day.kcal > 0 && (
+                            <div style={{ color: statusColor, fontSize:'0.7rem', fontWeight:700 }}>
+                              ~{day.kcal} kcal
+                            </div>
+                          )}
                           <div style={{
                             marginTop:'10px',
                             background: `${statusColor}15`,
@@ -1413,6 +1626,108 @@ export default function WorkoutPage() {
                     </motion.div>
                   ))}
                 </div>
+              </motion.div>
+            )}
+
+            {/* ═══ HISTORY TAB (Turn 19) ═══ */}
+            {activeTab === 'history' && (
+              <motion.div
+                key="history"
+                initial={{ opacity:0, y:20 }}
+                animate={{ opacity:1, y:0 }}
+                exit={{ opacity:0, y:-20 }}
+              >
+                {historyMsg && (
+                  <div style={{ marginBottom:'16px', padding:'12px 16px', borderRadius:'12px', background:'rgba(157,206,44,0.10)', border:'1px solid rgba(157,206,44,0.35)', color:'var(--text-primary)', fontSize:'0.85rem' }}>
+                    {historyMsg}
+                  </div>
+                )}
+                {myWorkouts.length === 0 && (
+                  <div style={{ ...card, padding:'32px', textAlign:'center', color:'var(--text-muted)', fontSize:'0.9rem' }}>
+                    No workouts logged yet — finish a workout and it will appear here, with every set you lifted. 💪
+                  </div>
+                )}
+                {myWorkouts.map(w => {
+                  const d = new Date(w.completedAt || w.createdAt || w.date)
+                  const editing = editingId === w.id
+                  return (
+                    <div key={w.id} style={{ ...card, padding:'20px', marginBottom:'14px' }}>
+                      {editing ? (
+                        <div>
+                          <div style={{ display:'flex', gap:'10px', flexWrap:'wrap', marginBottom:'12px' }}>
+                            <input value={editForm.name} onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} aria-label="Workout name"
+                              style={{ flex:'2 1 160px', background:'var(--shadow-color)', border:'1px solid var(--border)', borderRadius:'10px', padding:'8px 12px', color:'var(--text-primary)', fontSize:'0.9rem', outline:'none' }} />
+                            <input type="number" min="0" value={editForm.duration} onChange={e => setEditForm(f => ({ ...f, duration: e.target.value }))} aria-label="Duration in minutes"
+                              style={{ flex:'1 1 80px', background:'var(--shadow-color)', border:'1px solid var(--border)', borderRadius:'10px', padding:'8px 12px', color:'var(--text-primary)', fontSize:'0.9rem', outline:'none' }} />
+                            <input type="number" min="0" value={editForm.calories} onChange={e => setEditForm(f => ({ ...f, calories: e.target.value }))} aria-label="Calories"
+                              style={{ flex:'1 1 80px', background:'var(--shadow-color)', border:'1px solid var(--border)', borderRadius:'10px', padding:'8px 12px', color:'var(--text-primary)', fontSize:'0.9rem', outline:'none' }} />
+                          </div>
+                          {(editForm.exercises || []).map((ex, ei) => (
+                            <div key={ei} style={{ padding:'10px 0', borderTop:'1px solid var(--border)' }}>
+                              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'6px' }}>
+                                <span style={{ color:'var(--text-primary)', fontSize:'0.85rem', fontWeight:600 }}>{ex.name}</span>
+                                <button onClick={() => setEditForm(f => ({ ...f, exercises: f.exercises.filter((_, j) => j !== ei) }))}
+                                  style={{ background:'none', border:'none', color:'#EF4444', cursor:'pointer', fontSize:'0.75rem', fontWeight:600 }}>Remove exercise</button>
+                              </div>
+                              {ex.sets.map((s, si) => (
+                                <div key={si} style={{ display:'flex', alignItems:'center', gap:'6px', marginBottom:'6px' }}>
+                                  <span style={{ color:'var(--text-muted)', fontSize:'0.7rem', width:'34px' }}>Set {si + 1}</span>
+                                  <input type="number" min="0" step="0.5" placeholder="kg" aria-label={`${ex.name} set ${si + 1} weight`}
+                                    value={s.weight ?? ''} onChange={e => setEditForm(f => { const c = f.exercises.map(x => ({ ...x, sets: x.sets.map(y => ({ ...y })) })); c[ei].sets[si].weight = e.target.value; return { ...f, exercises: c } })}
+                                    style={{ width:'72px', background:'var(--shadow-color)', border:'1px solid var(--border)', borderRadius:'8px', padding:'4px 8px', color:'var(--text-primary)', fontSize:'0.78rem', outline:'none' }} />
+                                  <span style={{ color:'var(--text-muted)', fontSize:'0.75rem' }}>×</span>
+                                  <input type="number" min="0" step="1" placeholder="reps" aria-label={`${ex.name} set ${si + 1} reps`}
+                                    value={s.reps ?? ''} onChange={e => setEditForm(f => { const c = f.exercises.map(x => ({ ...x, sets: x.sets.map(y => ({ ...y })) })); c[ei].sets[si].reps = e.target.value; return { ...f, exercises: c } })}
+                                    style={{ width:'72px', background:'var(--shadow-color)', border:'1px solid var(--border)', borderRadius:'8px', padding:'4px 8px', color:'var(--text-primary)', fontSize:'0.78rem', outline:'none' }} />
+                                  {ex.sets.length > 1 && (
+                                    <button onClick={() => setEditForm(f => { const c = f.exercises.map(x => ({ ...x, sets: x.sets.map(y => ({ ...y })) })); c[ei].sets = c[ei].sets.filter((_, j) => j !== si); return { ...f, exercises: c } })}
+                                      style={{ background:'none', border:'none', color:'var(--text-muted)', cursor:'pointer', fontSize:'0.8rem' }}>✕</button>
+                                  )}
+                                </div>
+                              ))}
+                              <button onClick={() => setEditForm(f => { const c = f.exercises.map(x => ({ ...x, sets: x.sets.map(y => ({ ...y })) })); c[ei].sets = [...c[ei].sets, { weight: '', reps: '' }]; return { ...f, exercises: c } })}
+                                style={{ background:'var(--border)', border:'1px solid var(--border)', borderRadius:'8px', padding:'4px 10px', color:'var(--text-muted)', cursor:'pointer', fontSize:'0.72rem', fontWeight:600 }}>+ Add set</button>
+                            </div>
+                          ))}
+                          <div style={{ display:'flex', gap:'10px', marginTop:'14px' }}>
+                            <button onClick={saveEdit} disabled={historyBusy} style={{ background:'linear-gradient(135deg,#7B61FF,#9DCE2C)', border:'none', borderRadius:'10px', padding:'10px 18px', color:'#fff', cursor: historyBusy ? 'wait' : 'pointer', fontSize:'0.85rem', fontWeight:700, opacity: historyBusy ? 0.6 : 1 }}>
+                              {historyBusy ? 'Saving…' : 'Save changes'}
+                            </button>
+                            <button onClick={() => { setEditingId(null); setEditForm(null) }} style={{ background:'var(--border)', border:'1px solid var(--border)', borderRadius:'10px', padding:'10px 18px', color:'var(--text-muted)', cursor:'pointer', fontSize:'0.85rem', fontWeight:600 }}>Cancel</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:'12px', flexWrap:'wrap' }}>
+                            <div>
+                              <div style={{ color:'var(--text-primary)', fontSize:'1rem', fontWeight:700, fontFamily:"'Clash Display',sans-serif" }}>{w.name}</div>
+                              <div style={{ color:'var(--text-muted)', fontSize:'0.78rem', marginTop:'2px' }}>
+                                {isNaN(d) ? '' : d.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short', year:'numeric' })}
+                                {` · ${w.duration || 0} min · ${w.calories || 0} kcal${w.category ? ` · ${w.category}` : ''}`}
+                              </div>
+                            </div>
+                            <div style={{ display:'flex', gap:'8px' }}>
+                              <button onClick={() => startEdit(w)} style={{ background:'var(--border)', border:'1px solid var(--border)', borderRadius:'10px', padding:'6px 14px', color:'var(--text-muted)', cursor:'pointer', fontSize:'0.78rem', fontWeight:600 }}>Edit</button>
+                              <button onClick={() => handleDeleteWorkout(w.id)} disabled={historyBusy} style={{ background: confirmDeleteId === w.id ? '#EF4444' : 'transparent', border:'1px solid rgba(239,68,68,0.4)', borderRadius:'10px', padding:'6px 14px', color: confirmDeleteId === w.id ? '#fff' : '#EF4444', cursor: historyBusy ? 'wait' : 'pointer', fontSize:'0.78rem', fontWeight:600, whiteSpace:'nowrap' }}>
+                                {confirmDeleteId === w.id ? 'Tap to confirm' : 'Delete'}
+                              </button>
+                            </div>
+                          </div>
+                          {(w.exercises || []).length > 0 && (
+                            <div style={{ marginTop:'12px' }}>
+                              {w.exercises.map(ex => (
+                                <div key={ex.id || ex.name} style={{ display:'flex', justifyContent:'space-between', gap:'12px', padding:'7px 0', borderTop:'1px solid var(--border)', fontSize:'0.82rem' }}>
+                                  <span style={{ color:'var(--text-primary)', fontWeight:600 }}>{ex.name}</span>
+                                  <span style={{ color:'var(--text-muted)', fontVariantNumeric:'tabular-nums', textAlign:'right' }}>{formatSets(ex)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )
+                })}
               </motion.div>
             )}
 
