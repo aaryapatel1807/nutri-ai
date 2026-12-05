@@ -2,61 +2,79 @@
 // Outgoing mail (password-reset emails). Turn 11: real provider, fail-closed.
 //
 // Provider selection — a FALLBACK CHAIN, not first-wins (Turn 17):
-//   1. Resend (free tier, no card):  RESEND_API_KEY
+//   1. Gmail SMTP (free forever, any recipient): GMAIL_USER + GMAIL_APP_PASSWORD
+//        smtp.gmail.com:465 (SSL) via nodemailer. The sender is the Gmail
+//        account itself, so it always passes Gmail's checks.
+//   2. Resend (free tier, no card):  RESEND_API_KEY
 //        POST https://api.resend.com/emails
-//   2. Brevo (free tier, no card):   BREVO_API_KEY
-//        POST https://api.brevo.com/v3/smtp/email
-//   3. Legacy webhook relay:         MAILER_WEBHOOK_URL
+//   3. Brevo:                         BREVO_API_KEY
+//        POST https://api.brevo.com/v3/smtp/email — FALLBACK ONLY. Brevo has
+//        NO free plan any more (checked by the user, 5 Dec 2026): it is paid,
+//        so no new Brevo setup should be started. The code path stays for
+//        anyone who already holds a Brevo key, and for the chain order.
+//   4. Legacy webhook relay:         MAILER_WEBHOOK_URL
 //        POST { to, subject, text, html } — kept for the old Cloudflare
-//        Worker relay; prefer Resend/Brevo for new setups.
+//        Worker relay; prefer Gmail/Resend for new setups.
 //
-//   4. Nothing configured: every send REJECTS with an EMAIL_NOT_CONFIGURED
+//   5. Nothing configured: every send REJECTS with an EMAIL_NOT_CONFIGURED
 //      error. The caller turns that into a clear "email not configured"
 //      response. There is NO dev stub any more: the old stub console.logged
 //      the full reset link (raw token) into server logs, which is exactly
 //      how reset tokens leak.
 //
-// WHY A CHAIN (verified live 5 Dec 2026): Resend's free tier without a
+// WHY GMAIL FIRST (Turn 22, 5 Dec 2026): Resend's free tier without a
 // verified domain can ONLY email the Resend account owner's own address —
 // anything else is refused with 403 "You can only send testing emails to
 // your own email address" (Resend docs). The live backend proved it: a
 // reset for aaryapatel1807@gmail.com (the Resend account owner) arrived in
-// his Gmail, while every other user got 502. The old code tried Resend
-// first and stopped, so a Brevo key sitting in the env would never even be
-// attempted. Now a provider rejection falls through to the next one, and
-// the send only fails when EVERY configured provider has refused.
-// The fix for real users is a Brevo sender: validate aaryapatel1807@gmail.com
-// as a sender in Brevo (free, 300/day, no card — Brevo emails a confirmation
-// link to that Gmail), set BREVO_API_KEY + EMAIL_FROM="NutriAI
-// <aaryapatel1807@gmail.com>" in Vercel, and redeploy. Resend's key may stay
-// set — the chain falls through it — but removing it avoids one wasted
-// failing call per email.
+// his Gmail, while every other user got 502. Brevo was the planned fix
+// until the user found it has no free plan any more. Gmail SMTP is the
+// replacement: the app sends from aaryapatel1807@gmail.com itself, free,
+// no card, no domain to verify, and Gmail delivers to any recipient.
+// Setup: enable 2-step verification on that Google account, create an App
+// password (Google Account → Security → App passwords), set GMAIL_USER +
+// GMAIL_APP_PASSWORD in Vercel, redeploy. The app password is a credential
+// like any API key — never hardcoded, never logged.
 //
-// Sender: EMAIL_FROM, e.g. "NutriAI <hello@nutriai.app>". It MUST be a sender
-// the provider that ends up sending will accept: a verified domain for
-// Resend, a validated sender address for Brevo. No key is ever hardcoded
-// here — set them in the environment (see .env.example).
+// WHY A CHAIN: a provider rejection falls through to the next one, and the
+// send only fails when EVERY configured provider has refused. Resend's key
+// may stay set — the chain falls through it — but removing it avoids one
+// wasted failing call per email.
+//
+// Sender: for Gmail the From address MUST be GMAIL_USER itself (Gmail
+// rejects other senders), shown as "NutriAI <GMAIL_USER>". For Resend/Brevo
+// the sender is EMAIL_FROM, e.g. "NutriAI <hello@nutriai.app>" — it MUST be
+// a sender the provider that ends up sending will accept: a verified
+// domain for Resend, a validated sender address for Brevo. No key is ever
+// hardcoded here — set them in the environment (see .env.example).
 //
 // SECURITY: reset links/tokens are NEVER written to any log, error message
 // or response. Errors name the provider and the HTTP status only.
 // ---------------------------------------------------------------------------
 
+const nodemailer = require('nodemailer')
+
 const RESEND_URL = 'https://api.resend.com/emails'
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email'
 const DEFAULT_FROM = 'NutriAI <noreply@nutriai.app>'
 
-function getMailerProvider() {
-  if (process.env.RESEND_API_KEY) return 'resend'
-  if (process.env.BREVO_API_KEY) return 'brevo'
-  if (process.env.MAILER_WEBHOOK_URL) return 'webhook'
-  return null
+// Turn 22 — Gmail SMTP is configured only when BOTH vars are set. A lone
+// GMAIL_USER without the app password must not count as "configured".
+function isGmailConfigured() {
+  return Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD)
 }
 
-// Every configured provider, in try order. The send loop walks this list so
-// one provider's rejection (e.g. Resend's sandbox 403 for a non-owner
-// recipient) falls through to the next instead of failing the email.
+function getMailerProvider() {
+  return configuredProviders()[0] || null
+}
+
+// Every configured provider, in try order. Gmail first when configured —
+// it is the verified sender and reaches any recipient. The send loop walks
+// this list so one provider's rejection falls through to the next instead
+// of failing the email.
 function configuredProviders() {
   const list = []
+  if (isGmailConfigured()) list.push('gmail')
   if (process.env.RESEND_API_KEY) list.push('resend')
   if (process.env.BREVO_API_KEY) list.push('brevo')
   if (process.env.MAILER_WEBHOOK_URL) list.push('webhook')
@@ -68,13 +86,18 @@ function isEmailConfigured() {
 }
 
 function notConfiguredError() {
-  const err = new Error('Email is not configured — set RESEND_API_KEY or BREVO_API_KEY to send email')
+  const err = new Error('Email is not configured — set GMAIL_USER + GMAIL_APP_PASSWORD, RESEND_API_KEY or BREVO_API_KEY to send email')
   err.code = 'EMAIL_NOT_CONFIGURED'
   return err
 }
 
 function sender() {
   return process.env.EMAIL_FROM || DEFAULT_FROM
+}
+
+// Gmail requires the From address to be the authenticated account itself.
+function gmailFrom() {
+  return `NutriAI <${process.env.GMAIL_USER}>`
 }
 
 // "NutriAI <hello@nutriai.app>" -> { name: 'NutriAI', email: 'hello@nutriai.app' }
@@ -97,7 +120,46 @@ async function _postJson(url, headers, body) {
   }
 }
 
+// Lazy, cached Gmail transport — one SMTP connection pool per process.
+// Created only on first Gmail send, so requiring this module never touches
+// the network and a missing key never breaks startup.
+let gmailTransport = null
+function getGmailTransport() {
+  if (!gmailTransport) {
+    gmailTransport = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: {
+        user: process.env.GMAIL_USER,
+        pass: process.env.GMAIL_APP_PASSWORD,
+      },
+    })
+  }
+  return gmailTransport
+}
+
 async function sendVia(provider, { to, subject, text, html }) {
+  if (provider === 'gmail') {
+    try {
+      await getGmailTransport().sendMail({
+        from: gmailFrom(),
+        to,
+        subject,
+        text,
+        html: html || text.replace(/\n/g, '<br>'),
+      })
+    } catch (e) {
+      // Sanitise: nodemailer errors can carry SMTP reply text. Name the
+      // provider only — never the message, which must not reach a caller
+      // that might log it next to the reset link.
+      const err = new Error('Gmail SMTP send failed')
+      err.code = e.code || 'GMAIL_SEND_FAILED'
+      throw err
+    }
+    return
+  }
+
   if (provider === 'resend') {
     await _postJson(RESEND_URL,
       { Authorization: `Bearer ${process.env.RESEND_API_KEY}` },
