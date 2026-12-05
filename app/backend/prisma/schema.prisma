@@ -72,6 +72,8 @@ model User {
   oauthStates         OAuthState[]
   aiUsage             AiUsage[]
   personalRecords     PersonalRecord[]
+  mealIdempotencies   MealIdempotency[]
+  revokedTokens       RevokedToken[]
 }
 
 model Meal {
@@ -90,8 +92,32 @@ model Meal {
   // "(est.)". Null = logged before this field existed (treated as manual).
   source    String?
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idempotency MealIdempotency?
 
   @@index([userId, date])
+}
+
+// Turn 21 — meal-creation idempotency keys (duplicate-logging bug). One row
+// per keyed creation: the client sends a fresh Idempotency-Key per intended
+// submission (reused only when retrying that same submission after a lost
+// or failed response). A repeat delivery of the same (user, key) returns the
+// original meal instead of creating a second row. Keys are scoped per user,
+// so two users logging the same food never collide — and neither do two
+// intentional logs of the same food by one user, which carry different keys.
+// Rows are tiny and keyed by exact lookup; old keys can be pruned by a job,
+// but nothing breaks if they are kept (the table grows one row per keyed
+// meal, same order as the Meal table itself).
+model MealIdempotency {
+  id        String   @id @default(cuid())
+  userId    String
+  key       String
+  mealId    String   @unique
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meal      Meal     @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([mealId])
 }
 
 model Workout {

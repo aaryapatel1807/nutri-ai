@@ -1,9 +1,11 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { usePathname } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { Bell, Menu, Sun, Moon, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { glowPulse } from '../../lib/animations'
 import api, { localDayQuery } from '../../lib/api'
+import { tipForGoal } from '../../lib/meal-sync'
 import useIsMobile from '../../lib/useIsMobile'
 import { useTheme } from './ThemeContext'
 
@@ -17,6 +19,7 @@ function getGreeting() {
 export default function Navbar({ onMenuClick = () => {}, collapsed = false, onToggleCollapse = () => {} }) {
   const isMobile = useIsMobile()
   const { theme, toggleTheme } = useTheme()
+  const pathname = usePathname()
   const [userName, setUserName]     = useState('User')
   const [userInitials, setUserInitials] = useState('U')
   const [streak, setStreak]         = useState(0)
@@ -39,29 +42,42 @@ export default function Navbar({ onMenuClick = () => {}, collapsed = false, onTo
         if (res.data?.streak !== undefined) setStreak(res.data.streak)
       })
       .catch(() => {})
-
-    // Load today nutrition for tip
-    api.get(`/api/meals/today?${localDayQuery()}`)
-      .then(res => {
-        const data = res.data
-        const cal     = Math.round(data.totalCalories || 0)
-        // Turn 14 — no flat-2000 fallback: without a saved goal there is
-        // no under/over to report, so show the neutral tip instead.
-        const goal    = data.goalCalories ?? null
-        if (!goal) { setTip('Log your first meal to get personalized tips!'); return }
-        const diff    = goal - cal
-        if (diff > 300) {
-          setTip(`You're ${diff} kcal under goal. Consider a healthy snack!`)
-        } else if (diff < -200) {
-          setTip(`You're ${Math.abs(diff)} kcal over goal. Stay active!`)
-        } else {
-          setTip('Great job! You\'re on track with your calorie goal.')
-        }
-      })
-      .catch(() => {
-        setTip('Track your meals to get personalized tips!')
-      })
   }, [])
+
+  // Turn 21 — the AI tip used to be fetched ONCE at mount and frozen: a
+  // user who logged meals after the navbar mounted kept seeing the
+  // at-mount numbers ("You're 2,000 kcal under goal") even after the day
+  // total passed the goal. The comparison itself already used the real
+  // goal (Turn 14); the bug was staleness. Now the tip re-fetches on
+  // every navigation, on window focus, and whenever a meal is added or
+  // deleted anywhere (meal-logger dispatches 'nutriai:meals-changed').
+  // The comparison is the one shared helper in lib/meal-sync.js, fed by
+  // the same /api/meals/today response the totals come from — one
+  // authoritative source for calories and goal, with below / equal /
+  // above distinguished.
+  useEffect(() => {
+    let cancelled = false
+    const refreshTip = () => {
+      api.get(`/api/meals/today?${localDayQuery()}`)
+        .then(res => {
+          if (cancelled) return
+          const data = res.data || {}
+          setTip(tipForGoal(data.totalCalories || 0, data.goalCalories ?? null).text)
+        })
+        .catch(() => {
+          if (!cancelled) setTip('Track your meals to get personalized tips!')
+        })
+    }
+    refreshTip()
+    const onMealsChanged = () => refreshTip()
+    window.addEventListener('nutriai:meals-changed', onMealsChanged)
+    window.addEventListener('focus', refreshTip)
+    return () => {
+      cancelled = true
+      window.removeEventListener('nutriai:meals-changed', onMealsChanged)
+      window.removeEventListener('focus', refreshTip)
+    }
+  }, [pathname])
 
   return (
     <div className="app-chrome app-chrome--merged" style={{

@@ -167,7 +167,14 @@ export const meals = {
   getAll:   ()           => api.get('/api/meals'),
   getToday: ()           => api.get('/api/meals/today'),
   getWeekly: ()          => api.get('/api/meals/weekly'),
-  log:      (data)       => api.post('/api/meals', data),
+  // Turn 21 — idempotency: pass { idempotencyKey } and it is sent as the
+  // Idempotency-Key header. The backend returns the original meal (200)
+  // instead of creating a second row when the same key is delivered twice.
+  // Callers generate one key per intended submission and reuse it only
+  // when retrying that same submission — see lib/meal-sync.js.
+  log:      (data, opts) => api.post('/api/meals', data, opts?.idempotencyKey
+    ? { headers: { 'Idempotency-Key': opts.idempotencyKey } }
+    : undefined),
   remove:   (id)         => api.delete(`/api/meals/${id}`),
   // Legacy aliases kept for backward compatibility
   getByDate:   (date)    => api.get(`/api/meals?date=${date}`),

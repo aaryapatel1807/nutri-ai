@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import api, { getMeals, logMeal, deleteMeal, getCurrentUser, ml, localDayQuery } from '../../lib/api'
+import { nextIdempotencyKey, appendMealOnce, removeMealById, reinsertMeal, isAlreadyDeletedError } from '../../lib/meal-sync'
 import {
   searchFoods, scaleFood,
   getRecentFoods, addRecentFood,
@@ -43,6 +44,15 @@ export default function MealLogger() {
   const [recents, setRecents] = useState([])
   const [favs, setFavs] = useState([])
   const [favOnly, setFavOnly] = useState(false)
+  // Turn 21 — submission/deletion locks (duplicate-logging + auto-rollback
+  // bugs). `logging` disables the Log buttons; `deletingIds` disables one
+  // row's ✕ while its delete is in flight. The refs hold the in-flight
+  // flag and the current submission's idempotency key across renders
+  // without re-rendering on every keystroke.
+  const [logging, setLogging] = useState(false)
+  const [deletingIds, setDeletingIds] = useState(new Set())
+  const addInFlightRef = useRef(false)
+  const submissionKeyRef = useRef(null)
 
   useEffect(() => {
     const loadTodayMeals = async () => {
@@ -124,20 +134,40 @@ export default function MealLogger() {
       mealType: activeMeal,
       source,
     }
+    // Turn 21 — BUG 1 root cause: this handler fired one POST per click
+    // with no in-flight lock and no idempotency key, and the backend
+    // created a row per POST. A double-click (or a retry after a slow
+    // response) logged the same meal twice, three times, … — daily totals
+    // climbed 1,600 → 4,640 → 5,920 kcal. Now: while a submission is in
+    // flight every further call is ignored, the Log button is disabled
+    // with "Logging meal…", and the request carries one Idempotency-Key
+    // per intended submission. Retrying the SAME submission after a
+    // failure reuses its key (a first request that actually landed is
+    // replayed, not duplicated); a new submission gets a fresh key, so
+    // intentionally logging the same food again still creates a row.
+    if (addInFlightRef.current) return false
+    addInFlightRef.current = true
+    setLogging(true)
+    const signature = JSON.stringify(mealData)
+    const keyed = nextIdempotencyKey(submissionKeyRef.current, signature)
+    submissionKeyRef.current = keyed
     setLogError('')
     try {
-      const res = await logMeal(mealData)
+      const res = await logMeal(mealData, { idempotencyKey: keyed.key })
       if (res && res.data && res.data.id) {
         // Only a confirmed save joins the list — a failed save used to be
         // added anyway with a temp id, so the totals looked saved while the
-        // meal vanished on refresh.
+        // meal vanished on refresh. appendMealOnce also guards against a
+        // late duplicate response re-adding an id that is already listed.
         addRecentFood(food.name)
         setRecents(getRecentFoods())
-        setLogged(prev => [...prev, res.data])
+        setLogged(prev => appendMealOnce(prev, res.data))
         if (food._macrosUnknown && res.data.id)
           setMacrosUnknownIds(prev => new Set(prev).add(res.data.id))
+        submissionKeyRef.current = null // success: the next log is a new submission
         setShowSearch(false)
         setSearch('')
+        try { window.dispatchEvent(new CustomEvent('nutriai:meals-changed')) } catch {}
         return true
       } else {
         setLogError('Could not save that meal — it was not added. Please try again.')
@@ -147,6 +177,9 @@ export default function MealLogger() {
       console.error('Failed to log meal to backend:', err)
       setLogError(err?.response?.data?.error || 'Could not save that meal — it was not added. Check your connection and try again.')
       return false
+    } finally {
+      addInFlightRef.current = false
+      setLogging(false)
     }
   }
 
@@ -216,28 +249,42 @@ export default function MealLogger() {
     }
   }
 
-  const removeFood = async (idx) => {
-    const mealToRemove = logged[idx]
-    if (!mealToRemove) return
+  // Turn 21 — BUG 2 root cause, rewritten by id. The old version removed
+  // by INDEX and looked the row up again by NAME when rendering, so with
+  // two identical foods it deleted the wrong row — and it treated ANY
+  // delete error as a failure and silently put the entry back. A repeat
+  // delete answers 404 ("already gone"), which the old catch read as a
+  // failure: the second tap on the same ✕, or a retried request,
+  // resurrected a meal the server had already deleted. That was the
+  // "automatic undo". Now: one entry, one id, one in-flight delete;
+  // 404 means already deleted (success — the row stays gone); only a
+  // genuine failure (network / 500) restores the row, and then only with
+  // an explicit error banner, never silently.
+  const removeFood = async (id) => {
+    if (!id || deletingIds.has(id)) return
+    const { list: afterRemove, removed, index } = removeMealById(logged, id)
+    if (!removed) return
 
-    // Update UI immediately (optimistic UI)
-    setLogged(prev => prev.filter((_, i) => i !== idx))
-
-    // Only persisted meals have backend IDs — optimistic entries use numeric
-    // timestamps (Date.now()), backend ids are cuid() which always contain letters
-    const isPersisted = typeof mealToRemove.id === 'string' && /[a-zA-Z]/.test(mealToRemove.id)
-    if (isPersisted) {
-      try {
-        await deleteMeal(mealToRemove.id)
-      } catch (err) {
+    setDeletingIds(prev => new Set(prev).add(id))
+    setLogged(afterRemove)
+    try {
+      await deleteMeal(id)
+      try { window.dispatchEvent(new CustomEvent('nutriai:meals-changed')) } catch {}
+    } catch (err) {
+      if (isAlreadyDeletedError(err)) {
+        // Already gone server-side (repeat/retried delete) — success.
+        try { window.dispatchEvent(new CustomEvent('nutriai:meals-changed')) } catch {}
+      } else {
         console.error('Failed to delete meal from backend:', err)
-        // Revert the optimistic removal so the meal isn't silently lost
-        setLogged(prev => {
-          const next = [...prev]
-          next.splice(Math.min(idx, next.length), 0, mealToRemove)
-          return next
-        })
+        setLogged(prev => reinsertMeal(prev, removed, index))
+        setLogError(`Could not delete “${removed.name}” — it is still in your log. Check your connection and try again.`)
       }
+    } finally {
+      setDeletingIds(prev => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
     }
   }
 
@@ -563,14 +610,14 @@ export default function MealLogger() {
               ) : (
                 <AnimatePresence>
                   {group.items.map((item, idx) => {
-                    const realIdx = logged.findIndex((l, i) =>
-                      l.name === item.name && l.mealType === group.type &&
-                      logged.filter((ll, ii) => ll.name === item.name && ll.mealType === group.type && ii <= i).length ===
-                      group.items.filter((gi2, ii2) => gi2.name === item.name && ii2 <= idx).length
-                    )
+                    // Turn 21 — rows are keyed and deleted by their stable
+                    // backend id. The old code recomputed an index by NAME
+                    // (counting same-name rows), so with two identical foods
+                    // the ✕ deleted the wrong row.
+                    const isDeleting = item.id != null && deletingIds.has(item.id)
                     return (
                       <motion.div
-                        key={`${item.name}-${idx}`}
+                        key={item.id ?? `${item.name}-${idx}`}
                         initial={{ opacity: 0, x: -20 }}
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: 20 }}
@@ -608,14 +655,17 @@ export default function MealLogger() {
                             {item.calories}
                           </span>
                           <button
-                            onClick={() => removeFood(realIdx)}
+                            onClick={() => removeFood(item.id)}
+                            disabled={!item.id || isDeleting}
+                            aria-label={isDeleting ? `Deleting ${item.name}…` : `Delete ${item.name}`}
+                            title={isDeleting ? 'Deleting…' : 'Delete'}
                             style={{
                               background: 'rgba(255,59,48,0.1)',
                               border: '1px solid rgba(255,59,48,0.2)',
                               borderRadius: '8px', padding: '3px 8px',
-                              color: '#FF3B30', cursor: 'pointer',
-                              fontSize: '0.75rem'
-                            }}>✕</button>
+                              color: '#FF3B30', cursor: (!item.id || isDeleting) ? 'wait' : 'pointer',
+                              fontSize: '0.75rem', opacity: isDeleting ? 0.5 : 1
+                            }}>{isDeleting ? '…' : '✕'}</button>
                         </div>
                       </motion.div>
                     )
@@ -747,12 +797,14 @@ export default function MealLogger() {
                     })()}
                     <button
                       onClick={() => { addFood(scaleFood(portionFood, portion)) }}
+                      disabled={logging}
                       style={{
                         width: '100%', padding: '13px', borderRadius: '14px', border: 'none',
                         background: 'linear-gradient(135deg, var(--pop-coral), #FF8E53)', color: '#fff',
-                        fontWeight: 700, fontSize: '0.95rem', cursor: 'pointer',
+                        fontWeight: 700, fontSize: '0.95rem', cursor: logging ? 'wait' : 'pointer',
+                        opacity: logging ? 0.6 : 1,
                       }}
-                    >Log {portion}× to {activeMeal}</button>
+                    >{logging ? 'Logging meal…' : `Log ${portion}× to ${activeMeal}`}</button>
                   </div>
                 ) : (
                   <>
@@ -834,13 +886,15 @@ export default function MealLogger() {
                 )}
                 <button
                   onClick={addCustom}
+                  disabled={logging}
                   style={{
                     width: '100%', padding: '12px', marginTop: '8px',
                     background: 'linear-gradient(135deg,var(--pop-coral),var(--pop-amber))',
                     border: 'none', borderRadius: '12px',
-                    color: '#000', fontWeight: 700, cursor: 'pointer',
-                    fontSize: '0.95rem', fontFamily: "'Satoshi',sans-serif"
-                  }}>Add Food ✓</button>
+                    color: '#000', fontWeight: 700, cursor: logging ? 'wait' : 'pointer',
+                    fontSize: '0.95rem', fontFamily: "'Satoshi',sans-serif",
+                    opacity: logging ? 0.6 : 1,
+                  }}>{logging ? 'Logging meal…' : 'Add Food ✓'}</button>
               </motion.div>
             </motion.div>
           )}

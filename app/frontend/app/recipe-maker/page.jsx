@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion'
 import api, { ml } from '../../lib/api'
 import { FOODS } from '../../lib/foods-db'
+import { nextIdempotencyKey, isAlreadyDeletedError } from '../../lib/meal-sync'
 
 // Recipes whose dish exists in the food database use the database's macros
 // (one serving = the database serving), so the same dish never shows two
@@ -91,6 +92,12 @@ export default function RecipeMaker() {
   const [myRecipes, setMyRecipes] = useState([])
   const [myRecipesError, setMyRecipesError] = useState('')
   const [mealPlanMsg, setMealPlanMsg] = useState('')
+  // Turn 21 (audit) — in-flight locks for the two meal/recipe mutations
+  // on this page (see handleAddToMealPlan / handleDeleteSaved).
+  const [mealPlanBusy, setMealPlanBusy] = useState(false)
+  const [deletingRecipeIds, setDeletingRecipeIds] = useState(new Set())
+  const mealPlanInFlightRef = useRef(false)
+  const mealPlanKeyRef = useRef(null)
   const [cookStep, setCookStep] = useState(0) // cooking-mode step index in the detail modal
   const mouseX = useMotionValue(0)
   const mouseY = useMotionValue(0)
@@ -165,26 +172,52 @@ export default function RecipeMaker() {
     }
   }
   const handleDeleteSaved = async (id) => {
+    // Turn 21 (audit) — same class as the meal-logger rollback: a repeat
+    // delete answers 404, which used to surface as "Could not delete"
+    // even though the recipe was already gone. 404 = already deleted.
+    if (!id || deletingRecipeIds.has(id)) return
+    setDeletingRecipeIds(prev => new Set(prev).add(id))
     try {
       await api.delete(`/api/recipes/${id}`)
       loadMyRecipes()
     } catch (e) {
-      setMyRecipesError('Could not delete that recipe.')
+      if (isAlreadyDeletedError(e)) loadMyRecipes()
+      else setMyRecipesError('Could not delete that recipe.')
+    } finally {
+      setDeletingRecipeIds(prev => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
     }
   }
   // Log a recipe as today's meal (real backend write, confirmed before UI claims it).
+  // Turn 21 (audit) — this POSTed straight to /api/meals with no lock and
+  // no idempotency key: the same double-click that duplicated meals in the
+  // logger duplicated them here. One in-flight request, one key per recipe
+  // (reused only when retrying that same add after a failure).
   const handleAddToMealPlan = async (r) => {
+    if (mealPlanInFlightRef.current) return
+    mealPlanInFlightRef.current = true
+    setMealPlanBusy(true)
     setMealPlanMsg('')
     try {
-      await api.post('/api/meals', {
+      const payload = {
         name: r.name, calories: r.calories || 0, protein: r.protein || 0,
         carbs: r.carbs || 0, fat: r.fat || 0, mealType: 'Lunch',
         // Turn 20 — AI recipes are estimates, not food-DB facts.
         source: r._ai ? 'ai-recipe' : 'manual',
-      })
+      }
+      const keyed = nextIdempotencyKey(mealPlanKeyRef.current, JSON.stringify(payload))
+      mealPlanKeyRef.current = keyed
+      await api.post('/api/meals', payload, { headers: { 'Idempotency-Key': keyed.key } })
+      mealPlanKeyRef.current = null
       setMealPlanMsg(`Added “${r.name}” to today's meals.`)
     } catch (e) {
       setMealPlanMsg('Could not add to meals — please try again.')
+    } finally {
+      mealPlanInFlightRef.current = false
+      setMealPlanBusy(false)
     }
   }
   const openRecipe = (r) => { setSelected(r); setAiMode(false); setCookStep(0); setMealPlanMsg('') }
@@ -828,7 +861,7 @@ export default function RecipeMaker() {
                               steps: String(r.instructions || '').split('\n').filter(Boolean),
                               _savedId: r.id,
                             })} style={{ flex:1, padding:'9px', borderRadius:'10px', border:'1px solid var(--border)', background:'var(--border)', color:'var(--text-primary)', cursor:'pointer', fontSize:'0.82rem', fontWeight:600 }}>View</button>
-                            <button onClick={() => handleDeleteSaved(r.id)} style={{ padding:'9px 14px', borderRadius:'10px', border:'1px solid rgba(239,68,68,0.3)', background:'transparent', color:'#EF4444', cursor:'pointer', fontSize:'0.82rem' }}>Delete</button>
+                            <button onClick={() => handleDeleteSaved(r.id)} disabled={deletingRecipeIds.has(r.id)} style={{ padding:'9px 14px', borderRadius:'10px', border:'1px solid rgba(239,68,68,0.3)', background:'transparent', color:'#EF4444', cursor: deletingRecipeIds.has(r.id) ? 'wait' : 'pointer', fontSize:'0.82rem', opacity: deletingRecipeIds.has(r.id) ? 0.5 : 1 }}>{deletingRecipeIds.has(r.id) ? 'Deleting…' : 'Delete'}</button>
                           </div>
                         </div>
                       ))}
@@ -1070,13 +1103,15 @@ export default function RecipeMaker() {
                       whileHover={{ scale:1.03 }}
                       whileTap={{ scale:0.97 }}
                       onClick={() => handleAddToMealPlan(selected)}
+                      disabled={mealPlanBusy}
                       style={{
                         padding:'14px 20px',
                         background:'var(--border)',
                         border:'1px solid var(--border)',
                         borderRadius:'14px', color:'var(--text-muted)',
-                        cursor:'pointer', fontSize:'0.9rem'
-                      }}>+ Add to today's meals</motion.button>
+                        cursor: mealPlanBusy ? 'wait' : 'pointer', fontSize:'0.9rem',
+                        opacity: mealPlanBusy ? 0.6 : 1
+                      }}>{mealPlanBusy ? 'Adding meal…' : "+ Add to today's meals"}</motion.button>
                   </div>
                 </div>
               </motion.div>

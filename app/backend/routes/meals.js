@@ -156,15 +156,71 @@ router.get('/weekly', authMiddleware, async (req, res) => {
 })
 
 // POST /api/meals - log a new meal
+//
+// Turn 21 — idempotency (duplicate-logging bug). The frontend used to fire
+// one POST per click with no in-flight lock, and this handler created a row
+// per POST unconditionally — so a double-click, a retry after a lost
+// response, or a slow network logged the same meal twice, three times, …
+// A client now sends one Idempotency-Key per *intended* submission and
+// reuses it only when retrying that same submission. A repeat delivery of
+// the same (user, key) returns the original meal with 200 + the replay
+// header instead of creating a second row. A new key — including logging
+// the same food again on purpose — always creates a new row. Without a key
+// (old clients) behaviour is unchanged: one POST, one row.
+// Two concurrent deliveries of the same key race on the UNIQUE(userId, key)
+// row: the loser gets P2002 inside the transaction (which rolls its meal
+// back) and is served the winner's meal, so even a true race creates one.
 router.post('/', authMiddleware, async (req, res) => {
   try {
     const normalized = normalizeMealInput(req.body)
     if (normalized.error)
       return res.status(400).json({ error: normalized.error })
 
-    const meal = await prisma.meal.create({
-      data: { userId: req.userId, ...normalized.value }
-    })
+    const rawKey = req.headers['idempotency-key']
+    const key = typeof rawKey === 'string' ? rawKey.trim() : ''
+    if (rawKey !== undefined && (key.length < 1 || key.length > 128))
+      return res.status(400).json({ error: 'Idempotency-Key must be 1–128 characters' })
+
+    const hasIdempotency = key.length > 0 && prisma.mealIdempotency
+    if (hasIdempotency) {
+      const existing = await prisma.mealIdempotency.findUnique({
+        where: { userId_key: { userId: req.userId, key } },
+        include: { meal: true },
+      })
+      if (existing?.meal) {
+        res.set('X-Idempotency-Replayed', 'true')
+        return res.status(200).json(existing.meal)
+      }
+    }
+
+    let meal
+    try {
+      meal = await prisma.$transaction(async (tx) => {
+        const created = await tx.meal.create({
+          data: { userId: req.userId, ...normalized.value }
+        })
+        if (hasIdempotency) {
+          await tx.mealIdempotency.create({
+            data: { userId: req.userId, key, mealId: created.id }
+          })
+        }
+        return created
+      })
+    } catch (err) {
+      // Lost race on the same key: the other delivery already stored its
+      // meal (our row rolled back with the transaction). Serve theirs.
+      if (hasIdempotency && err?.code === 'P2002') {
+        const existing = await prisma.mealIdempotency.findUnique({
+          where: { userId_key: { userId: req.userId, key } },
+          include: { meal: true },
+        })
+        if (existing?.meal) {
+          res.set('X-Idempotency-Replayed', 'true')
+          return res.status(200).json(existing.meal)
+        }
+      }
+      throw err
+    }
 
     // Auto award badges after logging meal
     await checkAndAwardBadges(req.userId)
@@ -176,14 +232,19 @@ router.post('/', authMiddleware, async (req, res) => {
   }
 })
 
-// DELETE /api/meals/:id - delete a meal
+// DELETE /api/meals/:id - delete a meal. Idempotent (Turn 21): deleting an
+// entry that is already gone returns 200 alreadyDeleted instead of 404.
+// The old 404 made the frontend treat a repeat delete as a failure and
+// silently restore the entry (the "automatic undo" bug) — a second tap on
+// the same delete button, or a retried request, resurrected a meal the
+// server had already deleted. Scoped to the caller's own meals either way.
 router.delete('/:id', authMiddleware, async (req, res) => {
   try {
     // Verify meal belongs to this user before deleting
     const meal = await prisma.meal.findFirst({
       where: { id: req.params.id, userId: req.userId }
     })
-    if (!meal) return res.status(404).json({ error: 'Meal not found' })
+    if (!meal) return res.json({ success: true, alreadyDeleted: true })
 
     await prisma.meal.delete({ where: { id: req.params.id } })
     res.json({ success: true })

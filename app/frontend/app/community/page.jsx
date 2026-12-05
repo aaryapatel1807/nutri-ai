@@ -1,9 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Heart, Send, Trash2, Users, RefreshCw, Megaphone } from 'lucide-react'
 import api from '../../lib/api'
+import { isAlreadyDeletedError } from '../../lib/meal-sync'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 
 const MAX_LEN = 280
@@ -184,20 +185,32 @@ export default function CommunityPage() {
   // Two-tap in-app confirm — window.confirm is auto-dismissed (returns
   // false) by headless/embedded browsers, so it silently blocked deletes.
   const [deleteArmedId, setDeleteArmedId] = useState(null)
+  // Turn 21 (audit) — one in-flight delete at a time, and a 404 means the
+  // post is already gone (repeat/retried delete), not a failure: the old
+  // catch restored the post on ANY error, resurrecting deleted posts.
+  const deletingPostRef = useRef(false)
   const handleDelete = useCallback(async (id) => {
     if (deleteArmedId !== id) {
       setDeleteArmedId(id)
       setTimeout(() => setDeleteArmedId((cur) => (cur === id ? null : cur)), 5000)
       return
     }
+    if (deletingPostRef.current) return
+    deletingPostRef.current = true
     setDeleteArmedId(null)
     const prev = posts
     setPosts((p) => p.filter((x) => x.id !== id))
     try {
       await api.delete(`/api/posts/${id}`)
-    } catch {
-      setPosts(prev)
-      alert('Could not delete the post. Please try again.')
+    } catch (err) {
+      if (isAlreadyDeletedError(err)) {
+        // Already gone server-side — the removal stands.
+      } else {
+        setPosts(prev)
+        alert('Could not delete the post. Please try again.')
+      }
+    } finally {
+      deletingPostRef.current = false
     }
   }, [posts, deleteArmedId])
 

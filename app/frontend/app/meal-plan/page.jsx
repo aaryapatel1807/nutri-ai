@@ -203,17 +203,28 @@ export default function MealPlanPage() {
   // Turn 14 — goals are null until onboarding sets them (no flat-2000
   // fallback anywhere); render "—" instead of inventing a number.
   const goalText = (v, suffix = '') => (v ? `${Number(v).toLocaleString('en-GB')}${suffix}` : '—')
+  // Turn 21 (audit) — one in-flight water mutation at a time. setWaterLevel
+  // and resetWaterToday read waterGlasses/waterLogs from the closure and
+  // then await several requests: two rapid glass clicks interleaved and
+  // both computed from the same stale total, adding/deleting the wrong
+  // number of logs. addWaterGlass has the same shape; guard all three.
+  const waterBusyRef = useRef(false)
   const addWaterGlass = async () => {
+    if (waterBusyRef.current) return
+    waterBusyRef.current = true
     setWaterError('')
     try {
       const res = await api.post('/api/water', { amountMl: 250 })
       setWaterLogs(prev => [res.data, ...prev])
       setWaterGlasses(g => g + 1)
     } catch { setWaterError('Could not add water — please try again.') }
+    finally { waterBusyRef.current = false }
   }
   const setWaterLevel = async (target) => {
     // Clicking a glass adjusts the real total: add logs to go up, delete the
     // newest logs to go down. Never just sets local state.
+    if (waterBusyRef.current) return
+    waterBusyRef.current = true
     setWaterError('')
     try {
       if (target > waterGlasses) {
@@ -233,8 +244,11 @@ export default function MealPlanPage() {
         setWaterGlasses(target)
       }
     } catch { setWaterError('Could not update water — please try again.') }
+    finally { waterBusyRef.current = false }
   }
   const resetWaterToday = async () => {
+    if (waterBusyRef.current) return
+    waterBusyRef.current = true
     setWaterError('')
     try {
       const today = localDayString()
@@ -246,6 +260,7 @@ export default function MealPlanPage() {
       setWaterLogs(prev => prev.filter(l => !todays.some(t => t.id === l.id)))
       setWaterGlasses(0)
     } catch { setWaterError('Could not reset water — please try again.') }
+    finally { waterBusyRef.current = false }
   }
 
   const filtered = MEAL_PLANS.filter(p => {
