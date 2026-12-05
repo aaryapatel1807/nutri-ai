@@ -7,7 +7,7 @@ const { describe, it, beforeEach, afterEach } = require('node:test')
 const assert = require('node:assert')
 
 const TOKEN = 'test-raw-reset-token-0123456789abcdef'
-const GMAIL_USER = 'aaryapatel1807@gmail.com'
+const GMAIL_USER = 'aaryapatel17051@gmail.com'
 const GMAIL_PASS = 'abcd efgh ijkl mnop'
 
 const nodemailer = require('nodemailer')

@@ -29,7 +29,7 @@
 // reset for aaryapatel1807@gmail.com (the Resend account owner) arrived in
 // his Gmail, while every other user got 502. Brevo was the planned fix
 // until the user found it has no free plan any more. Gmail SMTP is the
-// replacement: the app sends from aaryapatel1807@gmail.com itself, free,
+// replacement: the app sends from aaryapatel17051@gmail.com itself, free,
 // no card, no domain to verify, and Gmail delivers to any recipient.
 // Setup: enable 2-step verification on that Google account, create an App
 // password (Google Account → Security → App passwords), set GMAIL_USER +
