@@ -244,7 +244,24 @@ router.get('/targets', authMiddleware, async (req, res) => {
         : []
       safetyGate = { active: false, reasons: [] }
     }
-    const macros = macroTargets({ calorieGoal, weightKg: latestWeightKg || user.weight || 70, dietType: user.dietType })
+    // Turn 16 (P0-1) — this line used to read `macroTargets({ calorieGoal, ... })`
+    // where `calorieGoal` was never declared (the variable is `calorieTarget`).
+    // That ReferenceError 500'd /targets for EVERY user while /tdee, /forecast
+    // and /readiness all worked — and no test ever called the route, so the
+    // pure-function unit tests stayed green. Fixed to pass the computed
+    // target; if the macro split ever comes back null, the page still gets
+    // honest defaults instead of a 500.
+    const targetWeightKg = latestWeightKg || user.weight || 70
+    let macros = macroTargets({ calorieGoal: calorieTarget, weightKg: targetWeightKg, dietType: user.dietType })
+    if (!macros) {
+      const proteinG = Math.round(2 * targetWeightKg)
+      const fatG = Math.round((0.25 * calorieTarget) / 9)
+      macros = {
+        proteinG, fatG,
+        carbsG: Math.max(0, Math.round((calorieTarget - proteinG * 4 - fatG * 9) / 4)),
+        diet: 'default',
+      }
+    }
     const impliedKgPerWeek = Math.round(((calorieTarget - base) * 7 / 7700) * 100) / 100
 
     res.status(200).json({

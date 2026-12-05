@@ -131,6 +131,9 @@ export default function CoachPage() {
   const [sleepLogs, setSleepLogs] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  // Turn 16 (P0-1) — per-section failure for the Targets card, so one
+  // endpoint failing never blanks the whole Coach page again.
+  const [targetsError, setTargetsError] = useState('')
 
   // Soreness is a logged input, not a default: null until the user taps a
   // value today. Persisted per-day so a reload keeps today's log but never
@@ -166,22 +169,28 @@ export default function CoachPage() {
   const fetchCore = useCallback(async () => {
     setLoading(true)
     setError(null)
-    try {
-      const [tdeeRes, targetsRes, sleepRes, wfRes] = await Promise.all([
-        api.get('/api/coaching/tdee'),
-        api.get('/api/coaching/targets'),
-        api.get('/api/sleep?days=14'),
-        api.get('/api/coaching/weight-forecast').catch(() => null),
-      ])
-      setTdee(tdeeRes.data)
-      setTargets(targetsRes.data)
-      setSleepLogs(sleepRes.data || [])
-      if (wfRes?.data?.status === 'ok') setWeightForecast(wfRes.data)
-    } catch (e) {
+    setTargetsError('')
+    // Turn 16 (P0-1) — Promise.allSettled, not Promise.all: one endpoint
+    // failing (as /targets did live, 500 for every user) must never blank
+    // the whole Coach page. Each section loads — or fails — on its own; the
+    // Targets card shows its own retry notice instead of taking the page
+    // down with it. The full-page error only appears when ALL core
+    // sections fail (e.g. no connection at all).
+    const [tdeeR, targetsR, sleepR, wfR] = await Promise.allSettled([
+      api.get('/api/coaching/tdee'),
+      api.get('/api/coaching/targets'),
+      api.get('/api/sleep?days=14'),
+      api.get('/api/coaching/weight-forecast'),
+    ])
+    if (tdeeR.status === 'fulfilled') setTdee(tdeeR.value.data)
+    if (targetsR.status === 'fulfilled') setTargets(targetsR.value.data)
+    else setTargetsError('Your calorie targets could not be loaded right now — the rest of your coaching data is still here.')
+    if (sleepR.status === 'fulfilled') setSleepLogs(sleepR.value.data || [])
+    if (wfR.status === 'fulfilled' && wfR.value?.data?.status === 'ok') setWeightForecast(wfR.value.data)
+    if (tdeeR.status === 'rejected' && targetsR.status === 'rejected' && sleepR.status === 'rejected') {
       setError('Could not load your coaching data. Check your connection and try again.')
-    } finally {
-      setLoading(false)
     }
+    setLoading(false)
   }, [])
 
   const fetchReadiness = useCallback(async (s) => {
@@ -462,6 +471,12 @@ export default function CoachPage() {
             hint={targets?.basedOn === 'learned' ? 'Auto-adjusted from your learned TDEE' : 'Formula estimate until your TDEE is learned'}>
             Today's targets
           </CardTitle>
+          {targetsError && !targets && (
+            <p style={{ margin: '0 0 16px', fontSize: 14, color: 'var(--text-primary)', lineHeight: 1.6 }}>
+              {targetsError}{' '}
+              <button onClick={fetchCore} style={{ ...btnPrimary, padding: '6px 12px', fontSize: 13 }}>Try again</button>
+            </p>
+          )}
           <div style={{ display: 'flex', gap: 36, flexWrap: 'wrap', marginBottom: 20 }}>
             <Stat label="CALORIES" value={(targets?.calorieTarget || 0).toLocaleString('en-GB')} unit="kcal" accent />
             <Stat label="GOAL" value={goalLabel(targets?.goal)} small />
