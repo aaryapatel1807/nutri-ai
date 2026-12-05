@@ -7,7 +7,7 @@ const { authMiddleware, rateLimitMiddleware } = require('../middleware/auth.midd
 const { prisma } = require('../prisma.config')
 const { hashToken } = require('../utils/tokenCrypto')
 const { sendPasswordResetEmail, sendVerificationEmail, isEmailConfigured } = require('../utils/mailer')
-const { computeTargets } = require('../utils/nutrition')
+const { computeTargets, calorieFloorKcal } = require('../utils/nutrition')
 const { validateWeight, WATER_GOAL_MIN_L, WATER_GOAL_MAX_L } = require('../utils/limits')
 
 // Stricter limits on the credential endpoints (brute-force protection)
@@ -185,18 +185,28 @@ router.post('/login', authLimiter, async (req, res) => {
 // instead of sharing one account between all guests. The old shared account
 // (demo@nutriai.app) leaked one guest's meals/workouts into the next guest's
 // dashboard — that is fixed by isolation: a guest only ever sees their own
-// logs. The account is seeded with sample meals/workout/water/sleep/weight
-// (values match the in-app food database) so the dashboard is not empty, and
-// the guest can wipe it back to that sample state at any time via
-// POST /demo/reset. Stale demo accounts (> 7 days old) are deleted on login,
-// so throwaway accounts do not pile up in the database.
+// logs. Stale demo accounts (> 7 days old) are deleted on login, so
+// throwaway accounts do not pile up in the database.
+//
+// Turn 18 — the demo starts EMPTY. It used to be seeded with a week of
+// someone else's meals, workouts, weight and a 2-day streak, presented as
+// the guest's own progress, and it silently assumed a 70 kg man (175 cm,
+// 2,560 kcal maintenance). A demo that fakes progress teaches the guest
+// nothing and makes the coach's "targets from your body" a lie. Now the
+// account has no height, weight, goal or targets: the guest goes through
+// onboarding like a real user and enters their own numbers, and the
+// dashboard shows honest empty states until they log something. Sample
+// data is opt-in via POST /demo/seed (Profile → Danger Zone → Load sample
+// data), clearly labelled in the UI as sample data.
 const DEMO_EMAIL = 'demo@nutriai.app' // legacy shared account — still recognised, never minted again
 const DEMO_EMAIL_RE = /^demo(\+[^@]*)?@nutriai\.app$/i
 const isDemoEmail = (email) => DEMO_EMAIL_RE.test(String(email || ''))
 const DEMO_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-// Sample data for a fresh demo account. Macros match lib/foods-db.js so the
-// demo never shows a different number for the same dish elsewhere in the app.
+// Sample data for a demo account that asks for it (POST /demo/seed).
+// Macros match lib/foods-db.js so the demo never shows a different number
+// for the same dish elsewhere in the app. This is ONLY loaded on demand
+// and labelled "Sample data" in the UI — never presented as the guest's own.
 async function seedDemoData(userId) {
   const now = new Date()
   const at = (daysAgo, hour) => {
@@ -244,6 +254,8 @@ async function seedDemoData(userId) {
 
 // Delete everything a demo user created (but NOT their refresh tokens —
 // wiping must not log them out mid-session). Used by POST /demo/reset.
+// Turn 18 — PersonalRecord is wiped too: a Bench PR used to survive a
+// reset, so a "fresh" demo still showed strength the guest never logged.
 async function wipeDemoData(userId) {
   await prisma.$transaction([
     prisma.meal.deleteMany({ where: { userId } }),
@@ -255,6 +267,7 @@ async function wipeDemoData(userId) {
     prisma.recipe.deleteMany({ where: { userId } }),
     prisma.chatMessage.deleteMany({ where: { userId } }),
     prisma.userBadge.deleteMany({ where: { userId } }),
+    prisma.personalRecord.deleteMany({ where: { userId } }),
     prisma.connectedAccount.deleteMany({ where: { userId } }),
     prisma.aiUsage.deleteMany({ where: { userId } }),
   ])
@@ -269,35 +282,29 @@ router.post('/demo', authLimiter, async (req, res) => {
     }).catch(() => {})
 
     const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
-    // Turn 14 — demo goals come from the same Mifflin math as onboarding
-    // (175 cm / 70 kg / moderate / maintenance → 2,560 kcal, 140 g protein),
-    // not the old flat 2000 / 150 / 250 / 65. Demo accounts are ephemeral
-    // tours with no real inbox, so they count as verified.
-    const demoTargets = computeTargets({
-      gender: 'Male', age: 30, heightCm: 175, weightKg: 70,
-      activityLevel: 'moderate', fitnessGoal: 'Maintenance', dietType: 'No Restriction',
-    })
+    // Turn 18 — no assumed body, no assumed targets: a fresh demo has no
+    // height, weight, goal or calorie target. The guest enters their own
+    // numbers in onboarding (like a real signup) and the server computes
+    // their targets from those. Demo accounts are ephemeral tours with no
+    // real inbox, so they count as verified.
     const user = await prisma.user.create({
       data: {
         name: 'Demo Guest',
         email: `demo+${crypto.randomBytes(6).toString('hex')}@nutriai.app`,
         password: randomPassword,
-        height: 175,
-        weight: 70,
-        targetWeight: 65,
-        fitnessGoal: 'general-health',
-        dietType: 'balanced',
-        activityLevel: 'moderate',
+        height: null,
+        weight: null,
+        targetWeight: null,
+        fitnessGoal: null,
+        dietType: null,
+        activityLevel: null,
         emailVerified: true,
-        calorieGoal: demoTargets?.calorieGoal ?? null,
-        proteinGoal: demoTargets?.proteinGoal ?? null,
-        carbGoal: demoTargets?.carbGoal ?? null,
-        fatGoal: demoTargets?.fatGoal ?? null,
+        calorieGoal: null,
+        proteinGoal: null,
+        carbGoal: null,
+        fatGoal: null,
       },
     })
-    // Seeding is best-effort: a demo with no sample data is still a valid
-    // private demo; the login must not fail because a seed row did.
-    await seedDemoData(user.id).catch(err => console.error('Demo seed failed:', err.message))
 
     const refreshToken = await issueRefreshToken(user.id)
     const { password: _pw, ...safeUser } = user
@@ -308,8 +315,28 @@ router.post('/demo', authLimiter, async (req, res) => {
   }
 })
 
-// DEMO RESET — wipe a demo account back to its fresh sample state. Only
-// demo accounts may call this; real users get 403.
+// DEMO SEED — load the sample week into a demo account, on demand only.
+// Only demo accounts may call this; real users get 403. The frontend
+// labels this data "Sample data" and offers Reset to clear it again.
+router.post('/demo/seed', authMiddleware, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.userId } })
+    if (!user || !isDemoEmail(user.email)) {
+      return res.status(403).json({ error: 'Only demo accounts can load sample data' })
+    }
+    await wipeDemoData(user.id)
+    await seedDemoData(user.id)
+    res.json({ ok: true, sampleData: true, message: 'Sample data loaded — this is sample data, not your own logs.' })
+  } catch (err) {
+    console.error('Demo seed error:', err.message)
+    res.status(500).json({ error: 'Loading sample data failed' })
+  }
+})
+
+// DEMO RESET — wipe a demo account back to EMPTY. Only demo accounts may
+// call this; real users get 403. Turn 18: reset used to re-seed the sample
+// week, so a guest could never get a clean demo; now it clears everything
+// (including PRs — see wipeDemoData) and leaves the account empty.
 router.post('/demo/reset', authMiddleware, async (req, res) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: req.userId } })
@@ -317,8 +344,7 @@ router.post('/demo/reset', authMiddleware, async (req, res) => {
       return res.status(403).json({ error: 'Only demo accounts can be reset' })
     }
     await wipeDemoData(user.id)
-    await seedDemoData(user.id)
-    res.json({ ok: true, message: 'Demo reset to its sample data' })
+    res.json({ ok: true, sampleData: false, message: 'Demo cleared — your demo is empty now.' })
   } catch (err) {
     console.error('Demo reset error:', err.message)
     res.status(500).json({ error: 'Demo reset failed' })
@@ -579,10 +605,11 @@ router.delete('/account/data', authMiddleware, async (req, res) => {
       prisma.recipe.deleteMany({ where: { userId } }),
       prisma.chatMessage.deleteMany({ where: { userId } }),
       prisma.userBadge.deleteMany({ where: { userId } }),
+      prisma.personalRecord.deleteMany({ where: { userId } }),
       prisma.connectedAccount.deleteMany({ where: { userId } }),
       prisma.aiUsage.deleteMany({ where: { userId } }),
     ])
-    const keys = ['meals', 'workouts', 'waterLogs', 'weightLogs', 'sleepLogs', 'posts', 'recipes', 'chatMessages', 'badges', 'connectedAccounts', 'aiUsage']
+    const keys = ['meals', 'workouts', 'waterLogs', 'weightLogs', 'sleepLogs', 'posts', 'recipes', 'chatMessages', 'badges', 'personalRecords', 'connectedAccounts', 'aiUsage']
     const counts = {}
     deleted.forEach((r, i) => { counts[keys[i]] = r.count })
     res.json({ ok: true, message: 'All your logged data has been deleted.', deleted: counts })
@@ -617,6 +644,20 @@ const INT_FIELDS = ['calorieGoal', 'proteinGoal', 'carbGoal', 'fatGoal', 'active
 // vercel-build before the new code serves traffic, so the columns exist
 // by the time any profile save carrying them arrives.
 const BOOL_FIELDS = ['isPregnant', 'hasDiabetes', 'hasEatingDisorder']
+
+// Age (years) from a dob stored as 'YYYY-MM-DD'; null when missing or
+// unparseable. Mirrors coaching.js estimateAge.
+function ageFromDob(dob) {
+  if (!dob) return null
+  const m = String(dob).match(/(\d{4})/)
+  if (!m) return null
+  const age = new Date().getFullYear() - parseInt(m[1], 10)
+  return age >= 10 && age <= 100 ? age : null
+}
+
+// Fields that change what the user's targets SHOULD be. When one of these
+// is in the request, targets are recomputed server-side (below).
+const TARGET_INPUT_FIELDS = ['height', 'weight', 'gender', 'dob', 'activityLevel', 'fitnessGoal', 'dietType', 'targetWeight', 'targetWeightPace', 'isPregnant', 'hasDiabetes', 'hasEatingDisorder']
 
 router.put('/profile', authMiddleware, async (req, res) => {
   try {
@@ -667,6 +708,68 @@ router.put('/profile', authMiddleware, async (req, res) => {
       }
     }
 
+    // Turn 18 (P0-3) — the server owns target math. Client-sent goals used
+    // to be stored verbatim (800 kcal/day was saveable) and a plan tap
+    // silently overwrote personalised targets, so the Turn 13 floor/gates
+    // were display-only. Now:
+    //  * When a target INPUT changes (height/weight/goal/diet/pace/health
+    //    flags), targets are recomputed from the MERGED profile via the
+    //    shared computeTargets and persisted — client-sent goals are
+    //    ignored, so onboarding and coach can never disagree.
+    //  * When only goals are sent (plan-select, manual goal edit), the
+    //    supplied calorieGoal is checked against the floor + safety gate
+    //    computed from the STORED profile: below-floor values are raised
+    //    to the floor, and a gated user is kept at maintenance. Warnings
+    //    are returned so the UI can say what happened instead of silently
+    //    changing the number.
+    const warnings = []
+    const touchesTargets = TARGET_INPUT_FIELDS.some(f => updates[f] !== undefined)
+    if (touchesTargets || updates.calorieGoal !== undefined) {
+      const current = await prisma.user.findUnique({ where: { id: userId } })
+      if (current) {
+        const merged = { ...current, ...updates }
+        const targetInputs = {
+          gender: merged.gender, age: ageFromDob(merged.dob) ?? 30,
+          heightCm: merged.height, weightKg: merged.weight,
+          activityLevel: merged.activityLevel, fitnessGoal: merged.fitnessGoal,
+          dietType: merged.dietType, isPregnant: merged.isPregnant,
+          hasDiabetes: merged.hasDiabetes, hasEatingDisorder: merged.hasEatingDisorder,
+          targetWeightKg: merged.targetWeight, paceKgPerWeek: merged.targetWeightPace,
+        }
+        if (touchesTargets) {
+          const computed = computeTargets(targetInputs)
+          if (computed) {
+            updates.calorieGoal = computed.calorieGoal
+            updates.proteinGoal = computed.proteinGoal
+            updates.carbGoal = computed.carbGoal
+            updates.fatGoal = computed.fatGoal
+            // Target weight is only stored when the user actually chose one
+            // (this request, or an earlier onboarding): never invent one
+            // from a ratio just because they edited their weight.
+            if (updates.targetWeight !== undefined || current.targetWeight != null) {
+              updates.targetWeight = computed.targetWeight
+            }
+            warnings.push(...computed.warnings)
+          }
+          // computed null = not enough data (no height/weight yet): the
+          // goals stay exactly as the caller sent them; nothing is invented.
+        } else {
+          const stored = computeTargets(targetInputs)
+          const floor = stored?.floorKcal ?? calorieFloorKcal(merged.gender)
+          if (stored?.safetyGate?.active) {
+            const maintenance = Math.max(floor, stored.tdee)
+            if (updates.calorieGoal < maintenance) {
+              warnings.push(`This account has a health flag, so your target stays at maintenance (${maintenance.toLocaleString('en-GB')} kcal/day) — the ${updates.calorieGoal.toLocaleString('en-GB')} kcal value would be a deficit.`)
+              updates.calorieGoal = maintenance
+            }
+          } else if (updates.calorieGoal < floor) {
+            warnings.push(`${updates.calorieGoal.toLocaleString('en-GB')} kcal/day is below the ${floor.toLocaleString('en-GB')} kcal/day minimum — your target was raised to the floor.`)
+            updates.calorieGoal = floor
+          }
+        }
+      }
+    }
+
     // Recompute BMI from merged existing + new height/weight (either may have been updated alone)
     if (updates.height !== undefined || updates.weight !== undefined) {
       const current = await prisma.user.findUnique({
@@ -692,7 +795,7 @@ router.put('/profile', authMiddleware, async (req, res) => {
     })
 
     const { password: _pw, ...safeUser } = user
-    res.json(safeUser)
+    res.json({ ...safeUser, warnings })
   } catch (err) {
     console.error('Profile update error:', err.message)
     res.status(500).json({ error: 'Profile update failed' })

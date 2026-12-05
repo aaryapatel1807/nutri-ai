@@ -60,6 +60,10 @@ export default function Dashboard() {
   const [profile, setProfile] = useState(null)
   // Turn 14 — email verification banner state (session-only dismiss).
   const [verifyBannerDismissed, setVerifyBannerDismissed] = useState(false)
+  // Turn 18 — "Sample data" banner: demo sample data is opt-in and must
+  // never be mistaken for the guest's own progress.
+  const [sampleBanner, setSampleBanner] = useState(false)
+  useEffect(() => { try { setSampleBanner(localStorage.getItem('nutriai_demo_sample') === '1') } catch {} }, [])
   const [verifyMsg, setVerifyMsg] = useState('')
   const [verifySending, setVerifySending] = useState(false)
 
@@ -409,6 +413,19 @@ export default function Dashboard() {
             {verifySending ? 'Sending…' : 'Send verification email'}
           </button>
           <button onClick={() => setVerifyBannerDismissed(true)} aria-label="Dismiss" style={{ border: 'none', background: 'none', color: 'var(--text-muted)', fontSize: '1rem', cursor: 'pointer', padding: '4px 8px' }}>✕</button>
+        </div>
+      )}
+
+      {/* Turn 18 — sample-data banner (demo only). The demo starts empty;
+          when the guest loads the sample week, say so plainly and point at
+          the reset that clears it. */}
+      {profile && isDemoUser(profile) && sampleBanner && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '18px', padding: '12px 16px', borderRadius: '14px', background: 'rgba(79,211,237,0.10)', border: '1px solid rgba(79,211,237,0.35)' }}>
+          <span style={{ fontSize: '1.1rem' }}>🧪</span>
+          <span style={{ flex: '1 1 220px', fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+            <b>Sample data</b> — this week of meals, workouts and weight is a sample, not yours. Log your own, or clear it from Profile → Danger Zone → Reset demo.
+          </span>
+          <button onClick={() => { try { localStorage.removeItem('nutriai_demo_sample') } catch {} setSampleBanner(false) }} aria-label="Dismiss" style={{ border: 'none', background: 'none', color: 'var(--text-muted)', fontSize: '1rem', cursor: 'pointer', padding: '4px 8px' }}>✕</button>
         </div>
       )}
 

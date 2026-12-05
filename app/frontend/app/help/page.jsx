@@ -5,7 +5,7 @@ export default function HelpPage() {
     <LegalPage title="Help & FAQ" updated="3 December 2026">
       <H>Getting started</H>
       <P><b style={{ color: '#fff' }}>Create an account</b> from the sign-in page, then finish onboarding: your age, height, weight and goal. Your calorie and macro targets are computed from those numbers — they are personal, not a flat 2,000 kcal for everyone.</P>
-      <P><b style={{ color: '#fff' }}>Just looking?</b> Tap &ldquo;Try demo&rdquo; on the sign-in page. It opens a fresh, private guest account with sample data. Nothing you log is shared with other guests, and you can reset it anytime from Profile → Danger Zone → Reset demo.</P>
+      <P><b style={{ color: '#fff' }}>Just looking?</b> Tap &ldquo;Try demo&rdquo; on the sign-in page. It opens a fresh, private guest account that starts empty — you enter your own weight and goal first, then log your own meals and workouts. A sample week is available from Profile → Danger Zone → Load sample data (labelled as sample data), and you can clear the demo anytime from Reset demo. Nothing you log is shared with other guests.</P>
       <H>Logging food</H>
       <P><b style={{ color: '#fff' }}>Search:</b> Meal Logger → search the food database (including ~300 Indian foods) and tap to log. <b style={{ color: '#fff' }}>Barcode:</b> scan a packaged product to pull its real nutrition. <b style={{ color: '#fff' }}>Photo:</b> take a picture of your plate and the AI estimates calories and macros. <b style={{ color: '#fff' }}>Voice:</b> tap the mic and say what you ate.</P>
       <P>If a save fails, the meal is <b style={{ color: '#fff' }}>not</b> added to your totals — check the error shown and try again instead of assuming it saved.</P>

@@ -12,7 +12,7 @@ export default function PrivacyPage() {
       <H>What we do with it</H>
       <P>Your data powers your own dashboard, coach targets, readiness score and recaps. We do not sell your data, show you ads, or share your logs with anyone else. Community posts are visible to other signed-in users by design — that is the only thing you share.</P>
       <H>Demo accounts</H>
-      <P>Trying the demo creates a fresh, private guest account. Nothing you log in a demo is shared with other guests. Demo accounts and everything in them are deleted automatically after 7 days. You can also wipe a demo back to its sample data anytime from Profile → Danger Zone → Reset demo.</P>
+      <P>Trying the demo creates a fresh, private guest account. Nothing you log in a demo is shared with other guests. The demo starts empty — you enter your own weight and goal in onboarding, and nothing is pre-filled for you. You can load a sample week (clearly labelled as sample data) anytime from Profile → Danger Zone → Load sample data, and wipe a demo back to empty from Reset demo. Demo accounts and everything in them are deleted automatically after 7 days.</P>
       <H>Your controls</H>
       <P>You can export your profile, meals, workouts, water and sleep as JSON from Profile → Danger Zone → Export Data. You can wipe everything you have logged from Profile → Danger Zone → Reset All Data, and permanently delete your account — including all your meals, workouts, posts and logs — from Profile → Danger Zone → Delete Account. Deleting your account cannot be undone.</P>
       <H>Security</H>

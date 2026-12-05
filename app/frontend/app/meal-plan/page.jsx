@@ -99,6 +99,17 @@ export default function MealPlanPage() {
   const [nutriError, setNutriError] = useState('')
   const [savedPlanId, setSavedPlanId] = useState(null)
   const [planMsg, setPlanMsg] = useState('')
+  // Turn 18 — plan-select must show the delta vs the user's computed
+  // target and confirm before overwriting it. First tap arms, second saves.
+  const [confirmPlanId, setConfirmPlanId] = useState(null)
+  const planDelta = (plan) => {
+    if (!meProfile?.calorieGoal || !plan?.calories) return null
+    const d = plan.calories - meProfile.calorieGoal
+    return { d, text: `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toLocaleString('en-GB')} kcal/day` }
+  }
+  // An armed confirm must not survive closing the plan modal — the next
+  // open starts unarmed, so a single tap can never save by accident.
+  useEffect(() => { setConfirmPlanId(null) }, [selectedPlan])
   const [macroPlan, setMacroPlan] = useState(null) // plan whose macros are shown
   const [scheduleDone, setScheduleDone] = useState([])
 
@@ -147,23 +158,39 @@ export default function MealPlanPage() {
   // use the plan's targets, on every device. localStorage stays as a
   // cache; a failed sync never pretends it worked.
   const savePlan = async (plan) => {
+    // Turn 18 — never silently overwrite the user's computed target with a
+    // plan's numbers. First tap shows the delta and arms the confirm; the
+    // second tap saves. The server also enforces the calorie floor + safety
+    // gates on the write (see PUT /api/auth/profile) and its warnings are
+    // shown, not swallowed.
+    if (confirmPlanId !== plan.id) {
+      setConfirmPlanId(plan.id)
+      const delta = planDelta(plan)
+      setPlanMsg(delta
+        ? `This plan sets your goals to ${plan.calories.toLocaleString('en-GB')} kcal/day (${delta.text} vs your current ${meProfile.calorieGoal.toLocaleString('en-GB')} kcal/day target). Tap again to confirm.`
+        : `This plan sets your goals to ${plan.calories.toLocaleString('en-GB')} kcal/day. Tap again to confirm.`)
+      return
+    }
+    setConfirmPlanId(null)
     try { localStorage.setItem('nutriai_saved_plan', String(plan.id)) } catch {}
     setSavedPlanId(plan.id)
     setPlanMsg(`“${plan.name}” saved on this device.`)
     try {
-      await auth.updateProfile({
+      const r = await auth.updateProfile({
         activeMealPlanId: plan.id,
         calorieGoal: plan.calories,
         proteinGoal: plan.protein,
         carbGoal: plan.carbs,
         fatGoal: plan.fat,
       })
+      const warnings = Array.isArray(r?.data?.warnings) ? r.data.warnings : []
+      const saved = r?.data?.calorieGoal ?? plan.calories
       setMeProfile(p => p ? {
         ...p, activeMealPlanId: plan.id,
-        calorieGoal: plan.calories, proteinGoal: plan.protein,
-        carbGoal: plan.carbs, fatGoal: plan.fat,
+        calorieGoal: saved, proteinGoal: r?.data?.proteinGoal ?? plan.protein,
+        carbGoal: r?.data?.carbGoal ?? plan.carbs, fatGoal: r?.data?.fatGoal ?? plan.fat,
       } : p)
-      setPlanMsg(`“${plan.name}” saved — your goals are now ${plan.calories.toLocaleString('en-GB')} kcal / ${plan.protein} g protein on all your devices.`)
+      setPlanMsg(`“${plan.name}” saved — your goals are now ${Number(saved).toLocaleString('en-GB')} kcal / ${r?.data?.proteinGoal ?? plan.protein} g protein on all your devices.${warnings.length ? ` Note: ${warnings.join(' ')}` : ''}`)
     } catch {
       setPlanMsg(`“${plan.name}” saved on this device — could not sync goals to your account.`)
     }
@@ -1504,6 +1531,15 @@ export default function MealPlanPage() {
                       </div>
                     </div>
                   )}
+                  {/* Turn 18 — show the delta vs the user's computed target
+                      before they start a plan, so the plan's numbers never
+                      silently overwrite personalised goals. */}
+                  {meProfile?.calorieGoal && (() => { const delta = planDelta(selectedPlan); return delta && (
+                    <div style={{ marginTop:'16px', padding:'12px 14px', borderRadius:'12px', background:'rgba(79,211,237,0.08)', border:'1px solid rgba(79,211,237,0.25)', fontSize:'0.85rem', color:'var(--text-primary)' }}>
+                      Your target: <b>{meProfile.calorieGoal.toLocaleString('en-GB')} kcal/day</b> · This plan: <b>{selectedPlan.calories.toLocaleString('en-GB')} kcal/day</b> ({delta.text}).
+                      Starting this plan sets your goals to the plan&apos;s numbers.
+                    </div>
+                  ) })()}
                   <div style={{ display:'flex', gap:'12px', marginTop:'28px', flexWrap:'wrap' }}>
                     <motion.button
                       whileHover={{ scale:1.03, boxShadow:`0 12px 40px ${selectedPlan.glow}` }}
@@ -1516,7 +1552,7 @@ export default function MealPlanPage() {
                         color:'#000', fontWeight:900, cursor:'pointer',
                         fontSize:'1rem', fontFamily:"'Clash Display',sans-serif",
                         boxShadow:`0 4px 24px ${selectedPlan.glow}`
-                      }}>🚀 Start This Plan</motion.button>
+                      }}>{confirmPlanId === selectedPlan.id ? 'Tap again to confirm' : '🚀 Start This Plan'}</motion.button>
                     <motion.button whileHover={{ scale:1.03 }} whileTap={{ scale:0.97 }} onClick={() => setMacroPlan(selectedPlan)} style={{
                       padding:'16px 24px',
                       background:'var(--border)',

@@ -325,7 +325,7 @@ export default function ProfilePage() {
   const handleResetDemo = async () => {
     if (!resetDemoArmed) {
       setResetDemoArmed(true)
-      setResetDemoMsg('Tap again to confirm — this wipes everything you logged in this demo and restores the sample data.')
+      setResetDemoMsg('Tap again to confirm — this wipes everything you logged in this demo and leaves it empty (sample data included).')
       setTimeout(() => setResetDemoArmed(false), 5000)
       return
     }
@@ -333,13 +333,32 @@ export default function ProfilePage() {
     setResetDemoMsg('')
     try {
       await auth.resetDemo()
-      setResetDemoMsg('Demo reset — reloading with the fresh sample data…')
+      try { localStorage.removeItem('nutriai_demo_sample') } catch {}
+      setResetDemoMsg('Demo cleared — your demo is empty now. Reloading…')
       setTimeout(() => window.location.reload(), 1200)
     } catch (e) {
       setResetDemoMsg(e?.response?.data?.error || 'Reset failed — please try again.')
       setResetDemoArmed(false)
     } finally {
       setResettingDemo(false)
+    }
+  }
+
+  // Turn 18 — load the sample week into this demo, on demand. The
+  // dashboard labels it "Sample data" so it is never mistaken for the
+  // guest's own progress.
+  const handleLoadSample = async () => {
+    setSeedingDemo(true)
+    setSampleMsg('')
+    try {
+      await auth.seedDemo()
+      try { localStorage.setItem('nutriai_demo_sample', '1') } catch {}
+      setSampleMsg('Sample data loaded — this is sample data, not your own logs. Reloading…')
+      setTimeout(() => window.location.reload(), 1200)
+    } catch (e) {
+      setSampleMsg(e?.response?.data?.error || 'Could not load sample data — please try again.')
+    } finally {
+      setSeedingDemo(false)
     }
   }
 
@@ -486,6 +505,9 @@ export default function ProfilePage() {
   const [resetDemoMsg, setResetDemoMsg] = useState('')
   const [resetDemoArmed, setResetDemoArmed] = useState(false)
   const [resettingDemo, setResettingDemo] = useState(false)
+  // Turn 18 — sample data is opt-in for demos, not the default.
+  const [sampleMsg, setSampleMsg] = useState('')
+  const [seedingDemo, setSeedingDemo] = useState(false)
   const [resetDataMsg, setResetDataMsg] = useState('')
   const [resetDataArmed, setResetDataArmed] = useState(false)
   const [resettingData, setResettingData] = useState(false)
@@ -1043,9 +1065,34 @@ export default function ProfilePage() {
                           padding:'10px 0', borderBottom:'1px solid var(--border)',
                         }}>
                           <div>
+                            <div style={{ color:'var(--text-faint)', fontSize:'0.82rem', fontWeight:600 }}>Load Sample Data</div>
+                            <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>Fill this demo with a sample week of meals & workouts, clearly labelled as sample data — your own logs stay untouched</div>
+                            {sampleMsg && <div style={{ color: sampleMsg.startsWith('Sample data loaded') ? '#9DCE2C' : '#FFB020', fontSize:'0.72rem', marginTop:'4px' }}>{sampleMsg}</div>}
+                          </div>
+                          <motion.button
+                            whileHover={{ scale:1.05 }}
+                            whileTap={{ scale:0.95 }}
+                            disabled={seedingDemo}
+                            onClick={handleLoadSample}
+                            style={{
+                              background:'transparent',
+                              border:'1px solid rgba(79,211,237,0.3)',
+                              borderRadius:'8px', padding:'5px 14px',
+                              color:'#4FD3ED', cursor: seedingDemo ? 'wait' : 'pointer', fontSize:'0.75rem', fontWeight:600,
+                              opacity: seedingDemo ? 0.6 : 1, whiteSpace:'nowrap',
+                            }}
+                          >{seedingDemo ? 'Loading…' : 'Load sample'}</motion.button>
+                        </div>
+                      )}
+                      {isDemoUser(profile) && (
+                        <div style={{
+                          display:'flex', justifyContent:'space-between', alignItems:'center',
+                          padding:'10px 0', borderBottom:'1px solid var(--border)',
+                        }}>
+                          <div>
                             <div style={{ color:'var(--text-faint)', fontSize:'0.82rem', fontWeight:600 }}>Reset Demo Data</div>
-                            <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>Wipe everything you logged in this demo and restore the sample data</div>
-                            {resetDemoMsg && <div style={{ color: resetDemoMsg.startsWith('Demo reset') ? '#9DCE2C' : '#FFB020', fontSize:'0.72rem', marginTop:'4px' }}>{resetDemoMsg}</div>}
+                            <div style={{ color:'var(--text-muted)', fontSize:'0.72rem' }}>Wipe everything you logged in this demo (sample data included) and leave it empty</div>
+                            {resetDemoMsg && <div style={{ color: resetDemoMsg.startsWith('Demo cleared') ? '#9DCE2C' : '#FFB020', fontSize:'0.72rem', marginTop:'4px' }}>{resetDemoMsg}</div>}
                           </div>
                           <motion.button
                             whileHover={{ scale:1.05 }}

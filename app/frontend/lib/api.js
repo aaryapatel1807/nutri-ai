@@ -102,6 +102,8 @@ export const auth = {
   login: (data) => api.post('/api/auth/login', data),
   demoLogin: () => api.post('/api/auth/demo', {}),
   resetDemo: () => api.post('/api/auth/demo/reset', {}),
+  // Turn 18 — load the sample week into a demo account, on demand only.
+  seedDemo: () => api.post('/api/auth/demo/seed', {}),
   refresh: (refreshToken) => api.post('/api/auth/refresh', { refreshToken }),
   forgotPassword: (email) => api.post('/api/auth/forgot-password', { email }),
   resetPassword: (token, newPassword) => api.post('/api/auth/reset-password', { token, newPassword }),

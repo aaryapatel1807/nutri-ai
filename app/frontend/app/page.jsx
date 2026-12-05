@@ -449,13 +449,15 @@ function AuthChapter() {
     }
   }
 
-  // One-tap guest access: no name, email or password. Lands on the same
-  // dashboard via the shared demo account.
+  // One-tap guest access: no name, email or password. Turn 18 — a fresh
+  // demo starts EMPTY (no height/weight/goals), so it goes through
+  // onboarding like a real signup instead of landing on a dashboard full
+  // of someone else's sample progress.
   const handleDemoLogin = async () => {
     setLoading(true); setError('')
     try {
       const { data } = await auth.demoLogin()
-      persist(data)
+      persist(data, { isSignup: true })
     } catch (err) {
       fail(err.response?.data?.error || 'Demo login failed')
     } finally {
