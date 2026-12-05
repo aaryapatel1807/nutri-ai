@@ -109,8 +109,12 @@ export default function MealLogger() {
     fat: acc.fat + m.fat,
   }), { calories: 0, protein: 0, carbs: 0, fat: 0 })
 
-  const addFood = async (food) => {
-    // foods-db uses kcal/p/c/f; backend expects calories/protein/carbs/fat
+  const addFood = async (food, source = 'food-db') => {
+    // foods-db uses kcal/p/c/f; backend expects calories/protein/carbs/fat.
+    // Turn 20 — source is stored on the meal: AI entries are estimates and
+    // the log tags them "(est.)". Food-DB picks are the default; the custom
+    // form passes 'manual', the photo flow 'ai-photo' (or 'food-db' when
+    // the DB reconciled the macros).
     const mealData = {
       name: food.name,
       calories: Math.round(food.kcal ?? food.calories ?? 0),
@@ -118,6 +122,7 @@ export default function MealLogger() {
       carbs: food.c ?? food.carbs ?? 0,
       fat: food.f ?? food.fat ?? 0,
       mealType: activeMeal,
+      source,
     }
     setLogError('')
     try {
@@ -203,7 +208,7 @@ export default function MealLogger() {
       carbs: parseInt(custom.carbs) || 0,
       fat: parseInt(custom.fat) || 0,
       emoji: '🍽️'
-    })
+    }, 'manual')
     // Keep the user's input when the save failed so they can retry.
     if (saved) {
       setCustom({ name: '', calories: '', protein: '', carbs: '', fat: '' })
@@ -586,6 +591,12 @@ export default function MealLogger() {
                             <div style={{ color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 500 }}>{item.name}</div>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
                               P:{item.protein}g · C:{item.carbs}g · F:{item.fat}g
+                              {/* Turn 20 — AI entries are estimates: tag them
+                                  in the log. The source is stored on the meal
+                                  (see Meal.source), so the tag survives refresh. */}
+                              {typeof item.source === 'string' && item.source.startsWith('ai-') && (
+                                <span style={{ marginLeft:'6px', color:'var(--pop-amber)', fontWeight:600 }}>· est.</span>
+                              )}
                               {macrosUnknownIds.has(item.id) && (
                                 <span style={{ marginLeft:'6px', color:'var(--pop-amber)', fontWeight:600 }}>· macros unknown</span>
                               )}
@@ -901,6 +912,11 @@ export default function MealLogger() {
                           for (const item of sorted) {
                             const cal = Math.round(item.calories || 0)
                             let macros = null
+                            // Turn 20 — reconcile against the food DB: when
+                            // vision omits macros, the DB's numbers for the
+                            // same dish (scaled to the detected calories) are
+                            // the source, not the AI guess.
+                            let source = 'ai-photo'
                             if (item.protein != null && item.carbs != null && item.fat != null) {
                               macros = { protein: item.protein, carbs: item.carbs, fat: item.fat, unknown: false }
                             } else {
@@ -918,6 +934,7 @@ export default function MealLogger() {
                                   fat: Math.round(hit.f * f),
                                   unknown: false,
                                 }
+                                source = 'food-db'
                               }
                             }
                             const ok = await addFood({
@@ -928,7 +945,7 @@ export default function MealLogger() {
                               fat: macros?.fat ?? 0,
                               emoji: '🤖',
                               _macrosUnknown: !macros,
-                            })
+                            }, source)
                             if (ok) savedCount++
                           }
                           setShowCamera(false)

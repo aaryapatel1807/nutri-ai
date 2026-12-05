@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import useIsMobile from '../../lib/useIsMobile'
 import { useTheme } from '../../components/shared/ThemeContext'
 import api, { auth, isDemoUser, weight as weightApi } from '../../lib/api'
-import { mifflinBmr, mifflinTdee, calorieFloorKcal, safetyGate, bmiOf } from '../../lib/nutrition'
+import { mifflinBmr, mifflinTdee, calorieFloorKcal, safetyGate, bmiOf, goalAdjustment } from '../../lib/nutrition'
 import ScenicBackdrop from '@/components/shared/ScenicBackdrop'
 import LogWeight from '@/components/shared/LogWeight'
 
@@ -52,30 +52,12 @@ const ACTIVITY_OPTS  = [
   { id:'extra',     emoji:'🏋️',label:'Athlete',          desc:'2× training/day',                  multi:1.9   },
 ]
 const WORKOUT_DAYS   = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
-const NOTIF_OPTS     = [
-  { id:'meal',    icon:'🍽️', label:'Meal Reminders',    desc:'Daily meal logging nudges'          },
-  { id:'workout', icon:'💪', label:'Workout Reminders',  desc:'Time to train alerts'               },
-  { id:'water',   icon:'💧', label:'Hydration Alerts',   desc:'Drink water every 2 hours'          },
-  { id:'streak',  icon:'🔥', label:'Streak Alerts',      desc:'Keep your streak alive'             },
-  { id:'badge',   icon:'🏅', label:'Badge Unlocks',      desc:'Achievement notifications'          },
-  { id:'report',  icon:'📊', label:'Weekly Report',      desc:'Sunday progress summary'            },
-  { id:'ai',      icon:'🤖', label:'AI Insights',        desc:'Personalized health tips'           },
-  { id:'challenge',icon:'⚡',label:'Challenges',         desc:'Challenge progress updates'         },
-]
-const PRIVACY_OPTS   = [
-  { id:'public',    icon:'👥', label:'Public Profile',      desc:'Anyone can view your profile'    },
-  { id:'streak',    icon:'🔥', label:'Show Streak',          desc:'Display streak on leaderboard'  },
-  { id:'weight',    icon:'⚖️', label:'Weight Progress',      desc:'Share body stats publicly'      },
-  { id:'board',     icon:'🏆', label:'Leaderboard',          desc:'Appear in global rankings'      },
-  { id:'ailearn',   icon:'🧠', label:'AI Learning',          desc:'Let AI learn from your habits'  },
-]
+// Turn 20 — only Google Fit has a real sync. The other apps used to render
+// as disconnected "Coming soon" buttons (and Apple Health/Fitbit even
+// claimed connected:true for syncs that never happened). They are gone;
+// add an app back only when its sync actually works.
 const CONNECTED_APPS = [
-  { name:'Apple Health',  icon:'🍎', connected:true,  color:'#FF3B30', desc:'Steps & heart rate syncing'    },
   { name:'Google Fit',    icon:'🏃', connected:false, color:'#4285F4', desc:'Real sync: workouts, sleep, steps, weight' },
-  { name:'Fitbit',        icon:'⌚', connected:true,  color:'#00B0B9', desc:'Sleep & activity syncing'       },
-  { name:'Strava',        icon:'🚴', connected:false, color:'#FC4C02', desc:'Connect for workout routes'     },
-  { name:'MyFitnessPal',  icon:'📱', connected:false, color:'#00AEEF', desc:'Import food database'           },
-  { name:'Garmin',        icon:'🗺️', connected:false, color:'#007CC3', desc:'GPS & HRV data'                },
 ]
 
 /* ══════════ TOGGLE SWITCH ══════════ */
@@ -262,8 +244,6 @@ export default function ProfilePage() {
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const [notifs,         setNotifs]          = useState({ meal:true, workout:true, water:true, streak:true, badge:true, report:false, ai:true, challenge:false })
-  const [privacyS,       setPrivacyS]        = useState({ public:true, streak:true, weight:false, board:true, ailearn:true })
   const [hovAvatar,      setHovAvatar]       = useState(null)
   const [xpStats, setXpStats] = useState(null)   // real XP/level from /api/badges/xp
   const [realStats, setRealStats] = useState(null) // real counts from /api/stats
@@ -435,8 +415,12 @@ export default function ProfilePage() {
     : null
   const floorKcal = calorieFloorKcal(profile.gender)
   const gate = safetyGate({ age: profileAge, bmi: profileBmi, isPregnant: profile.isPregnant, hasDiabetes: profile.hasDiabetes, hasEatingDisorder: profile.hasEatingDisorder })
-  const cutKcal = tdee == null ? null : (gate.active ? tdee : Math.max(floorKcal, tdee - 300))
-  const cutFloored = tdee != null && !gate.active && cutKcal === floorKcal && tdee - 300 < floorKcal
+  // Turn 20 — Cut is the SAME deficit the coach uses for fat loss
+  // (goalAdjustment('fat-loss') = −500), not a separate −300. The two
+  // disagreed for the same person; now there is one number.
+  const cutAdj = goalAdjustment('fat-loss').adjustment
+  const cutKcal = tdee == null ? null : (gate.active ? tdee : Math.max(floorKcal, tdee + cutAdj))
+  const cutFloored = tdee != null && !gate.active && cutKcal === floorKcal && tdee + cutAdj < floorKcal
 
   const card = {
     background: 'var(--glass-bg)',
@@ -886,8 +870,6 @@ export default function ProfilePage() {
               { id:'body',       label:'💪 Body Stats',     },
               { id:'goals',      label:'🎯 Goals & Diet',   },
               { id:'appearance', label:'🎨 Appearance',     },
-              { id:'notifs',     label:'🔔 Notifications',  },
-              { id:'privacy',    label:'🔒 Privacy',        },
               { id:'apps',       label:'🔗 Connected Apps', },
             ].map(tab => (
               <motion.button key={tab.id}
@@ -1213,7 +1195,7 @@ export default function ProfilePage() {
                     {[
                       { label:'BMR',            val:tdmr == null ? '–' : Math.round(tdmr), color:'var(--text-muted)',      unit:'kcal', icon:'💤' },
                       { label:'TDEE',           val:tdee ?? '–',             color:theme.primary,  unit:'kcal', icon:'🔥' },
-                      { label:'Cut (-300)',      val:cutKcal ?? '–',         color:'#4FD3ED',      unit:'kcal', icon:'📉' },
+                      { label:`Cut (${cutAdj})`,      val:cutKcal ?? '–',         color:'#4FD3ED',      unit:'kcal', icon:'📉' },
                       { label:'Bulk (+300)',     val:tdee == null ? '–' : tdee+300,         color:'#FF6B5E',      unit:'kcal', icon:'📈' },
                     ].map(s => (
                       <motion.div key={s.label}
@@ -1232,7 +1214,7 @@ export default function ProfilePage() {
                   </div>
                   <div style={{ marginTop:'12px', fontSize:'0.78rem', color:'var(--text-muted)', lineHeight:1.6 }}>
                     BMR &amp; TDEE use Mifflin-St Jeor — the same formula as the coach and onboarding.
-                    {cutFloored && <> Cut is raised to the {floorKcal.toLocaleString('en-GB')} kcal/day minimum — a −300 deficit would go below it.</>}
+                    {cutFloored && <> Cut is raised to the {floorKcal.toLocaleString('en-GB')} kcal/day minimum — a {cutAdj} deficit would go below it.</>}
                     {gate.active && <> ⚕️ Health flag set: the coach will not prescribe a deficit. Talk to a clinician before aiming for weight loss.</>}
                   </div>
                 </div>
@@ -1691,164 +1673,6 @@ export default function ProfilePage() {
               </motion.div>
             )}
 
-            {/* ═══════════════ NOTIFICATIONS TAB ═══════════════ */}
-            {activeTab==='notifs' && (
-              <motion.div key="notifs"
-                initial={{ opacity:0, y:20 }} animate={{ opacity:1, y:0 }} exit={{ opacity:0, y:-20 }}
-              >
-                <div style={{ display:'grid', gridTemplateColumns: isMobile ? '1fr' : '2fr 1fr', gap:'20px' }}>
-                  <div style={{ ...card, padding:'28px' }}>
-                    <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.05rem', fontWeight:700, margin:'0 0 6px' }}>
-                      🔔 Notification Preferences
-                    </h3>
-                    <p style={{ color:'var(--text-muted)', fontSize:'0.8rem', margin:'0 0 20px' }}>Control what NutriAI notifies you about</p>
-                    <p style={{ color:'#FFB020', fontSize:'0.78rem', margin:'0 0 16px', background:'rgba(255,176,32,0.08)', border:'1px solid rgba(255,176,32,0.25)', borderRadius:'10px', padding:'8px 12px' }}>Coming soon — these switches are shown for preview and don&apos;t change anything yet.</p>
-                    {NOTIF_OPTS.map((n,i) => (
-                      <motion.div key={n.id}
-                        initial={{ opacity:0, x:-20 }}
-                        animate={{ opacity:1, x:0 }}
-                        transition={{ delay:i*0.06 }}
-                        style={{
-                          display:'flex', justifyContent:'space-between', alignItems:'center',
-                          padding:'16px 18px', marginBottom:'8px',
-                          background: notifs[n.id] ? `${theme.primary}06` : 'var(--border)',
-                          border:`1px solid ${notifs[n.id] ? theme.primary+'20' : 'var(--border)'}`,
-                          borderRadius:'14px', transition:'all 0.2s'
-                        }}
-                      >
-                        <div style={{ display:'flex', alignItems:'center', gap:'12px' }}>
-                          <span style={{ fontSize:'1.3rem' }}>{n.icon}</span>
-                          <div>
-                            <div style={{ color: notifs[n.id] ? 'var(--text-faint)' : 'var(--text-muted)', fontWeight:600, fontSize:'0.88rem', transition:'color 0.2s' }}>{n.label}</div>
-                            <div style={{ color:'#374151', fontSize:'0.72rem' }}>{n.desc}</div>
-                          </div>
-                        </div>
-                        <Toggle disabled on={notifs[n.id]} onChange={()=>setNotifs(p=>({...p,[n.id]:!p[n.id]}))} color={theme.primary}/>
-                      </motion.div>
-                    ))}
-                  </div>
-
-                  <div style={{ display:'flex', flexDirection:'column', gap:'16px' }}>
-                    {/* Quick presets */}
-                    <div style={{ ...card, padding:'24px' }}>
-                      <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'0.95rem', fontWeight:700, margin:'0 0 14px' }}>
-                        ⚡ Quick Presets
-                      </h3>
-                      {[
-                        { label:'All On',    fn:()=>setNotifs(Object.fromEntries(NOTIF_OPTS.map(n=>[n.id,true]))),  color:'#15B2CF' },
-                        { label:'All Off',   fn:()=>setNotifs(Object.fromEntries(NOTIF_OPTS.map(n=>[n.id,false]))), color:'#EF4444' },
-                        { label:'Essential', fn:()=>setNotifs({meal:true,workout:true,water:false,streak:true,badge:false,report:true,ai:false,challenge:false}), color:theme.primary },
-                      ].map(p => (
-                        <motion.button key={p.label}
-                          whileHover={{ scale:1.03, x:4 }}
-                          whileTap={{ scale:0.97 }}
-                          onClick={p.fn}
-                          style={{
-                            display:'block', width:'100%',
-                            background:`${p.color}12`,
-                            border:`1px solid ${p.color}25`,
-                            borderRadius:'12px', padding:'10px 16px',
-                            color:p.color, fontWeight:600, cursor:'pointer',
-                            fontSize:'0.85rem', marginBottom:'8px',
-                            textAlign:'left'
-                          }}
-                        >{p.label}</motion.button>
-                      ))}
-                    </div>
-                    {/* Active count */}
-                    <div style={{ ...card, padding:'24px', textAlign:'center', background:`${theme.primary}06`, border:`1px solid ${theme.primary}20` }}>
-                      <div style={{ fontSize:'2.5rem', marginBottom:'8px' }}>🔔</div>
-                      <div style={{ color:theme.primary, fontFamily:"'Clash Display',sans-serif", fontSize:'2rem', fontWeight:900 }}>
-                        {Object.values(notifs).filter(Boolean).length}
-                      </div>
-                      <div style={{ color:'var(--text-muted)', fontSize:'0.8rem' }}>Active notifications</div>
-                      <div style={{ color:'#374151', fontSize:'0.72rem', marginTop:'4px' }}>of {NOTIF_OPTS.length} total</div>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-
-            {/* ═══════════════ PRIVACY TAB ═══════════════ */}
-            {activeTab==='privacy' && (
-              <motion.div key="privacy"
-                initial={{ opacity:0, y:20 }} animate={{ opacity:1, y:0 }} exit={{ opacity:0, y:-20 }}
-              >
-                <div style={{ display:'grid', gridTemplateColumns: isMobile ? '1fr' : '2fr 1fr', gap:'20px' }}>
-                  <div style={{ ...card, padding:'28px' }}>
-                    <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'1.05rem', fontWeight:700, margin:'0 0 6px' }}>
-                      🔒 Privacy Settings
-                    </h3>
-                    <p style={{ color:'var(--text-muted)', fontSize:'0.8rem', margin:'0 0 20px' }}>Manage what others can see about you</p>
-                    <p style={{ color:'#FFB020', fontSize:'0.78rem', margin:'0 0 16px', background:'rgba(255,176,32,0.08)', border:'1px solid rgba(255,176,32,0.25)', borderRadius:'10px', padding:'8px 12px' }}>Coming soon — these switches are shown for preview and don&apos;t change anything yet.</p>
-                    {PRIVACY_OPTS.map((p,i) => (
-                      <motion.div key={p.id}
-                        initial={{ opacity:0, x:-20 }}
-                        animate={{ opacity:1, x:0 }}
-                        transition={{ delay:i*0.07 }}
-                        style={{
-                          display:'flex', justifyContent:'space-between', alignItems:'center',
-                          padding:'16px 18px', marginBottom:'8px',
-                          background: privacyS[p.id] ? 'rgba(79, 211, 237,0.05)' : 'var(--border)',
-                          border:`1px solid ${privacyS[p.id] ? 'rgba(79, 211, 237,0.18)' : 'var(--border)'}`,
-                          borderRadius:'14px', transition:'all 0.2s'
-                        }}
-                      >
-                        <div style={{ display:'flex', alignItems:'center', gap:'12px' }}>
-                          <span style={{ fontSize:'1.3rem' }}>{p.icon}</span>
-                          <div>
-                            <div style={{ color: privacyS[p.id] ? 'var(--text-faint)' : 'var(--text-muted)', fontWeight:600, fontSize:'0.88rem' }}>{p.label}</div>
-                            <div style={{ color:'#374151', fontSize:'0.72rem' }}>{p.desc}</div>
-                          </div>
-                        </div>
-                        <Toggle disabled on={privacyS[p.id]} onChange={()=>setPrivacyS(pp=>({...pp,[p.id]:!pp[p.id]}))} color='#4FD3ED'/>
-                      </motion.div>
-                    ))}
-                  </div>
-
-                  <div style={{ ...card, padding:'24px', height:'fit-content' }}>
-                    <h3 style={{ fontFamily:"'Clash Display',sans-serif", color: 'var(--text-primary)', fontSize:'0.95rem', fontWeight:700, margin:'0 0 14px' }}>
-                      🛡️ Privacy Score
-                    </h3>
-                    {(() => {
-                      const score = Math.round((Object.values(privacyS).filter(Boolean).length / PRIVACY_OPTS.length)*100)
-                      const color = score > 70 ? '#9DCE2C' : score > 40 ? '#FFD700' : '#FF6B5E'
-                      return (
-                        <>
-                          <div style={{ position:'relative', width:'100px', margin:'0 auto 16px' }}>
-                            <svg width="100" height="100" viewBox="0 0 100 100">
-                              <circle cx="50" cy="50" r="38" fill="none" stroke="var(--border)" strokeWidth="10"/>
-                              <motion.circle
-                                cx="50" cy="50" r="38"
-                                fill="none" stroke={color} strokeWidth="10"
-                                strokeLinecap="round"
-                                strokeDasharray={2*Math.PI*38}
-                                initial={{ strokeDashoffset:2*Math.PI*38 }}
-                                animate={{ strokeDashoffset:2*Math.PI*38*(1-score/100) }}
-                                transition={{ duration:1.2 }}
-                                transform="rotate(-90 50 50)"
-                                style={{ filter:`drop-shadow(0 0 4px ${color})` }}
-                              />
-                            </svg>
-                            <div style={{ position:'absolute', inset:0, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center' }}>
-                              <div style={{ color, fontWeight:900, fontSize:'1.4rem', fontFamily:"'Clash Display',sans-serif" }}>{score}</div>
-                              <div style={{ color:'var(--text-muted)', fontSize:'0.58rem' }}>Score</div>
-                            </div>
-                          </div>
-                          <div style={{ color:color, textAlign:'center', fontWeight:700, fontSize:'0.88rem', marginBottom:'8px' }}>
-                            {score > 70 ? '🛡️ Well Protected' : score > 40 ? '⚠️ Moderate' : '🔓 Very Open'}
-                          </div>
-                          <div style={{ color:'var(--text-muted)', textAlign:'center', fontSize:'0.75rem', lineHeight:1.5 }}>
-                            {Object.values(privacyS).filter(Boolean).length} of {PRIVACY_OPTS.length} privacy options active
-                          </div>
-                        </>
-                      )
-                    })()}
-                  </div>
-                </div>
-              </motion.div>
-            )}
-
             {/* ═══════════════ CONNECTED APPS TAB ═══════════════ */}
             {activeTab==='apps' && (
               <motion.div key="apps"
@@ -1856,12 +1680,9 @@ export default function ProfilePage() {
               >
                 <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(250px,100%), 1fr))', gap:'16px' }}>
                   {apps.map((app,i) => {
-                    const isGFit = app.name === 'Google Fit'
-                    // Only Google Fit has a real connection; every other app
-                    // renders as disconnected with a "Coming soon" button —
-                    // the old hardcoded connected:true for Apple Health/Fitbit
-                    // claimed syncs that never happened.
-                    const connected = isGFit ? gfit.connected : false
+                    // Turn 20 — the list is Google Fit only (see
+                    // CONNECTED_APPS): it is the one sync that works.
+                    const connected = gfit.connected
                     return (
                     <motion.div key={app.name}
                       initial={{ opacity:0, scale:0.9 }}
@@ -1895,33 +1716,32 @@ export default function ProfilePage() {
                       <div style={{ color:'var(--text-muted)', fontSize:'0.75rem', marginBottom:'14px', lineHeight:1.4 }}>
                         {app.desc}
                       </div>
-                      {isGFit && connected && gfit.lastSyncAt && (
+                      {connected && gfit.lastSyncAt && (
                         <div style={{ color:'var(--text-faint)', fontSize:'0.7rem', marginBottom:'10px' }}>
                           Last synced: {new Date(gfit.lastSyncAt).toLocaleString('en-IN', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}
                         </div>
                       )}
-                      {isGFit && gfit.msg && (
+                      {gfit.msg && (
                         <div style={{ color:'var(--text-muted)', fontSize:'0.72rem', marginBottom:'10px', lineHeight:1.4 }}>
                           {gfit.msg}
                         </div>
                       )}
                       <motion.button
-                        whileHover={isGFit ? { scale:1.04 } : {}}
-                        whileTap={isGFit ? { scale:0.96 } : {}}
-                        disabled={(isGFit && gfit.busy) || !isGFit}
-                        onClick={isGFit ? (connected ? disconnectGfit : connectGfit) : undefined}
-                        title={isGFit ? undefined : 'Coming soon — only Google Fit syncs today'}
+                        whileHover={{ scale:1.04 }}
+                        whileTap={{ scale:0.96 }}
+                        disabled={gfit.busy}
+                        onClick={connected ? disconnectGfit : connectGfit}
                         style={{
                           width:'100%', padding:'9px',
                           background: connected ? 'rgba(239,68,68,0.12)' : `${app.color}18`,
                           border:`1px solid ${connected ? 'rgba(239,68,68,0.3)' : app.color+'35'}`,
                           borderRadius:'10px',
                           color: connected ? '#EF4444' : app.color,
-                          cursor: !isGFit ? 'not-allowed' : (isGFit && gfit.busy) ? 'wait' : 'pointer', fontSize:'0.82rem', fontWeight:700,
-                          opacity: !isGFit ? 0.55 : (isGFit && gfit.busy) ? 0.7 : 1
+                          cursor: gfit.busy ? 'wait' : 'pointer', fontSize:'0.82rem', fontWeight:700,
+                          opacity: gfit.busy ? 0.7 : 1
                         }}
-                      >{(isGFit && gfit.busy) ? '⏳ Working…' : !isGFit ? 'Coming soon' : connected ? '🔌 Disconnect' : `🔗 Connect ${app.name}`}</motion.button>
-                      {isGFit && connected && (
+                      >{gfit.busy ? '⏳ Working…' : connected ? '🔌 Disconnect' : `🔗 Connect ${app.name}`}</motion.button>
+                      {connected && (
                         <motion.button
                           whileHover={{ scale:1.04 }}
                           whileTap={{ scale:0.96 }}
@@ -1944,11 +1764,11 @@ export default function ProfilePage() {
 
                 <div style={{ ...card, padding:'24px', marginTop:'20px', textAlign:'center' }}>
                   <div style={{ color:'var(--text-muted)', fontSize:'0.82rem', marginBottom:'8px' }}>
-                    Connected: <span style={{ color:theme.primary, fontWeight:700 }}>{apps.filter(a=>a.name==='Google Fit' ? gfit.connected : a.connected).length}</span> of {apps.length} apps
+                    Connected: <span style={{ color:theme.primary, fontWeight:700 }}>{gfit.connected ? 1 : 0}</span> of {apps.length} apps
                   </div>
                   <div style={{ display:'flex', justifyContent:'center', gap:'8px' }}>
                     {apps.map(a => {
-                      const on = a.name==='Google Fit' ? gfit.connected : a.connected
+                      const on = gfit.connected
                       return (
                       <div key={a.name} style={{
                         width:'10px', height:'10px', borderRadius:'50%',

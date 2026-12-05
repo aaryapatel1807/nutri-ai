@@ -179,6 +179,8 @@ export default function RecipeMaker() {
       await api.post('/api/meals', {
         name: r.name, calories: r.calories || 0, protein: r.protein || 0,
         carbs: r.carbs || 0, fat: r.fat || 0, mealType: 'Lunch',
+        // Turn 20 — AI recipes are estimates, not food-DB facts.
+        source: r._ai ? 'ai-recipe' : 'manual',
       })
       setMealPlanMsg(`Added “${r.name}” to today's meals.`)
     } catch (e) {

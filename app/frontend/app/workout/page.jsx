@@ -146,7 +146,11 @@ const WORKOUTS = [
   },
   {
     id:4, name:'Core Destroyer', emoji:'🎯', duration:35,
-    difficulty:'Intermediate', category:'Core', equipment:'Minimal',
+    difficulty:'Advanced', category:'Core', equipment:'Minimal',
+    // Turn 20 — was 'Intermediate' with Dragon Flags and L-Sit Holds and
+    // no screening. Advanced moves are named below and the detail modal
+    // screens before starting.
+    advancedMoves:['Dragon Flag', 'L-Sit Hold'],
     color:'#9DCE2C', glow:'rgba(157,206,44,0.3)',
     muscles:['Rectus Abdominis','Obliques','Transverse Abs','Lower Back'],
     description:'Build a rock-solid core from every angle',
@@ -222,7 +226,11 @@ const WORKOUTS = [
   },
   {
     id:8, name:'Yoga Flow', emoji:'🧘', duration:50,
-    difficulty:'Beginner', category:'Flexibility', equipment:'Mat',
+    difficulty:'Intermediate', category:'Flexibility', equipment:'Mat',
+    // Turn 20 — was 'Beginner' with Crow Pose and Headstand (inversions)
+    // and no screening. The flow is intermediate; the inversions are
+    // named below and the detail modal screens before starting.
+    advancedMoves:['Crow Pose', 'Headstand'],
     color:'#F472B6', glow:'rgba(244,114,182,0.3)',
     muscles:['Full Body','Spine','Hips','Shoulders'],
     description:'Improve flexibility, balance and mindfulness',
@@ -261,6 +269,9 @@ const WORKOUTS = [
   {
     id:10, name:'Calisthenics Skills', emoji:'🤸', duration:60,
     difficulty:'Advanced', category:'Calisthenics', equipment:'Bar',
+    // Turn 20 — already Advanced; the skill moves are named so the detail
+    // modal screens before starting, like Yoga Flow / Core Destroyer.
+    advancedMoves:['Muscle Up', 'Front Lever', 'Handstand Push Up', 'Human Flag'],
     color:'#A78BFA', glow:'rgba(167,139,250,0.3)',
     muscles:['Full Body','Core','Relative Strength'],
     description:'Master bodyweight skills and progressions',
@@ -327,6 +338,11 @@ export default function WorkoutPage() {
   const [activeDifficulty, setActiveDifficulty] = useState('All')
   const [activeEquipment, setActiveEquipment] = useState('All')
   const [selected, setSelected] = useState(null)
+  // Turn 20 — two-tap start for workouts with advanced moves (Yoga Flow,
+  // Core Destroyer, Calisthenics Skills). First tap arms after showing the
+  // warning; second starts. Reset whenever a different workout opens.
+  const [startArmed, setStartArmed] = useState(false)
+  useEffect(() => { setStartArmed(false) }, [selected])
   const [activeWorkout, setActiveWorkout] = useState(null)
   const [completedExercises, setCompletedExercises] = useState([])
   const [finishError, setFinishError] = useState('')
@@ -792,7 +808,7 @@ export default function WorkoutPage() {
       })
       loadMyWorkouts()
       setFinishError('')
-      setFinishSuccess(`✅ ${activeWorkout.name} saved — ${completedExercises.length} exercise${completedExercises.length === 1 ? '' : 's'}, ${totalVolume} kcal, ${Math.max(1, Math.round(timer / 60))} min.`)
+      setFinishSuccess(`✅ ${activeWorkout.name} saved — ${completedExercises.length} exercise${completedExercises.length === 1 ? '' : 's'}, ${totalVolume} kcal (est.), ${Math.max(1, Math.round(timer / 60))} min.`)
       setTimeout(() => setFinishSuccess(''), 8000)
       setTimerRunning(false); setActiveWorkout(null); setExSets({})
     } catch (e) {
@@ -884,7 +900,7 @@ export default function WorkoutPage() {
                       {/* Stats */}
                       {[
                         { label:'TIME',     val:fmt(timer),        color:activeWorkout.color },
-                        { label:'CALORIES', val:`${totalVolume} kcal`, color:'#FF6B5E' },
+                        { label:'CALORIES', val:`${totalVolume} kcal (est.)`, color:'#FF6B5E' },
                         { label:'DONE',     val:`${completedExercises.length}/${activeWorkout.exercises.length}`, color:'#B5E04A' },
                       ].map(s => (
                         <div key={s.label} style={{
@@ -1207,7 +1223,7 @@ export default function WorkoutPage() {
                 {[
                   { icon:'🔥', label:'Streak',    val:`${serverStreak ?? workoutStats.streak} day${(serverStreak ?? workoutStats.streak) === 1 ? '' : 's'}`, color:'#7AA81E' },
                   { icon:'💪', label:'This Week',  val:`${workoutStats.weekSessions} session${workoutStats.weekSessions === 1 ? '' : 's'}`, color:'#7B61FF' },
-                  { icon:'⚡', label:'Burned',     val:`${workoutStats.totalKcal.toLocaleString()} kcal`, color:'#FF6B5E' },
+                  { icon:'⚡', label:'Burned (est.)', val:`${workoutStats.totalKcal.toLocaleString()} kcal`, color:'#FF6B5E' },
                   { icon:'🏆', label:'Logged',     val:`${workoutStats.total} workout${workoutStats.total === 1 ? '' : 's'}`, color:'#FFD700' },
                 ].map(s => (
                   <div key={s.label} style={{
@@ -2066,7 +2082,7 @@ export default function WorkoutPage() {
                   <div style={{ display:'grid', gridTemplateColumns: isMobile ? 'repeat(2,1fr)' : 'repeat(5,1fr)', gap:'12px', marginBottom:'32px' }}>
                     {[
                       { label:'Duration',  val:selected.duration,         unit:'min',     color:selected.color, icon:'⏱' },
-                      { label:'Calories',  val:kcalFor(selected),   unit:'kcal',    color:'#7AA81E',       icon:'🔥' },
+                      { label:'Calories (est.)',  val:kcalFor(selected),   unit:'kcal',    color:'#7AA81E',       icon:'🔥' },
                       { label:'Exercises', val:selected.exercises.length, unit:'moves',   color:'#7B61FF',       icon:'💪' },
                       { label:'Sets',      val:selected.exercises.reduce((a,e)=>a+e.sets,0), unit:'total', color:'#B5E04A', icon:'🔄' },
                       { label:'Muscles',   val:selected.muscles.length,   unit:'groups',  color:'#FFD700',       icon:'🎯' },
@@ -2178,12 +2194,22 @@ export default function WorkoutPage() {
                     </motion.div>
                   ))}
 
+                  {/* Turn 20 — ability screening: workouts with advanced
+                      moves name them and need a second tap to start. */}
+                  {selected.advancedMoves?.length > 0 && (
+                    <div style={{ marginTop:'16px', padding:'12px 14px', borderRadius:'12px', background:'rgba(255,176,32,0.08)', border:'1px solid rgba(255,176,32,0.35)', fontSize:'0.85rem', color:'var(--text-primary)' }}>
+                      ⚠️ <b>Advanced moves inside:</b> {selected.advancedMoves.join(', ')}. These need experience and safe technique — only start if you can already do them safely, and skip any move you can&apos;t.
+                    </div>
+                  )}
                   {/* CTAs */}
                   <div style={{ display:'flex', gap:'12px', marginTop:'28px' }}>
                     <motion.button
                       whileHover={{ scale:1.03, boxShadow:`0 12px 40px ${selected.glow}` }}
                       whileTap={{ scale:0.97 }}
-                      onClick={() => startWorkout(selected)}
+                      onClick={() => {
+                        if (selected.advancedMoves?.length && !startArmed) { setStartArmed(true); return }
+                        setStartArmed(false); startWorkout(selected)
+                      }}
                       style={{
                         flex:1, padding:'16px',
                         background:`linear-gradient(135deg,${selected.color},${selected.color}80)`,
@@ -2192,7 +2218,7 @@ export default function WorkoutPage() {
                         fontSize:'1rem', fontFamily:"'Clash Display',sans-serif",
                         letterSpacing:'0.02em',
                         boxShadow:`0 4px 24px ${selected.glow}` 
-                      }}>🚀 Start Workout</motion.button>
+                      }}>{selected.advancedMoves?.length && !startArmed ? '⚠️ Advanced moves — tap again if you can do them safely' : '🚀 Start Workout'}</motion.button>
 
                   </div>
                 </div>

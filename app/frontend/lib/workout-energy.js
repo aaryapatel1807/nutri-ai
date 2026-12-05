@@ -11,15 +11,29 @@
 // exercises summing 534). A workout's energy is now one MET number for the
 // whole session — honest about being an estimate, and it scales with the
 // user's actual bodyweight and the time they actually trained.
-
+//
+// Turn 20 — session totals use SESSION-average METs, not the active MET:
+// the running timer keeps going through rest, so 6.0 MET × total timer
+// minutes overstated strength calories by 40–90%. metForCategory keeps
+// the active values; workoutCalories (the session total) uses the
+// session averages.
 export const CATEGORY_METS = {
   strength: 6.0, cardio: 8.0, core: 4.0, flexibility: 2.5,
   functional: 5.5, calisthenics: 6.0, athletic: 8.0, combat: 7.0,
+}
+export const SESSION_METS = {
+  strength: 4.0, cardio: 7.0, core: 3.5, flexibility: 2.5,
+  functional: 4.5, calisthenics: 4.5, athletic: 7.0, combat: 6.0,
 }
 
 export function metForCategory(category) {
   const key = String(category || '').toLowerCase().trim()
   return CATEGORY_METS[key] ?? 5.0
+}
+
+export function sessionMetForCategory(category) {
+  const key = String(category || '').toLowerCase().trim()
+  return SESSION_METS[key] ?? 4.0
 }
 
 /** MET-based calories for a session. Null without weight/duration. */
@@ -32,7 +46,7 @@ export function metCalories({ met, weightKg, durationMin }) {
 }
 
 export function workoutCalories({ category, weightKg, durationMin }) {
-  return metCalories({ met: metForCategory(category), weightKg, durationMin })
+  return metCalories({ met: sessionMetForCategory(category), weightKg, durationMin })
 }
 
 /** Next-weight progression: +2.5 kg on the last working weight, the

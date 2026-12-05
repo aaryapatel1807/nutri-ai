@@ -7,7 +7,7 @@ const assert = require('node:assert/strict')
 const {
   mifflinBmr, mifflinTdee, calorieFloorKcal, bmiOf, safetyGate,
   normalizeDiet, macroTargets, computeTargets,
-  metCalories, workoutCalories, forecastWeight,
+  metForCategory, sessionMetForCategory, metCalories, workoutCalories, forecastWeight,
 } = require('../utils/nutrition')
 
 // 70 kg man, 30 y, 175 cm, moderately active — the worked example.
@@ -131,20 +131,29 @@ describe('diet-driven macros', () => {
 })
 
 describe('MET workout energy', () => {
-  it('strength 6 MET x 70kg x 45min = 315 kcal', () => {
+  it('strength 6 MET x 70kg x 45min = 315 kcal (raw active MET — metCalories is unchanged)', () => {
     assert.equal(metCalories({ met: 6, weightKg: 70, durationMin: 45 }), 315)
   })
 
-  it('powerlifting (strength, 70 min, 70kg) = 490 kcal — replaces header 450 and invented sum 534', () => {
-    assert.equal(workoutCalories({ category: 'Strength', weightKg: 70, durationMin: 70 }), 490)
+  // Turn 20 — session totals use the SESSION-average MET (strength 4.0,
+  // not the active 6.0), because the timer runs through rest. 70kg × 70min
+  // at 4.0 MET = 327 kcal, not 490.
+  it('powerlifting (strength, 70 min, 70kg) = 327 kcal at the 4.0 session MET', () => {
+    assert.equal(workoutCalories({ category: 'Strength', weightKg: 70, durationMin: 70 }), 327)
   })
 
-  it('HIIT 30 min at 70kg = 280 kcal (old invented header was 480)', () => {
-    assert.equal(workoutCalories({ category: 'Cardio', weightKg: 70, durationMin: 30 }), 280)
+  it('HIIT 30 min at 70kg = 245 kcal at the 7.0 session MET (old invented header was 480)', () => {
+    assert.equal(workoutCalories({ category: 'Cardio', weightKg: 70, durationMin: 30 }), 245)
   })
 
   it('yoga is light: 50 min at 70kg = 146 kcal', () => {
     assert.equal(workoutCalories({ category: 'Flexibility', weightKg: 70, durationMin: 50 }), 146)
+  })
+
+  it('session MET is below the active MET for rest-heavy categories', () => {
+    assert.ok(sessionMetForCategory('Strength') < metForCategory('Strength'))
+    assert.equal(sessionMetForCategory('Strength'), 4.0)
+    assert.equal(metForCategory('Strength'), 6.0)
   })
 
   it('returns null without weight or duration', () => {

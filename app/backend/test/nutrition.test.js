@@ -37,15 +37,25 @@ describe('normalizeMealInput', () => {
     assert.equal(value.fat, 0)
   })
 
-  it('clamps negative macros to 0', () => {
-    const { value } = normalizeMealInput({ calories: -50, protein: -3 })
-    assert.equal(value.calories, 0)
-    assert.equal(value.protein, 0)
+  it('rejects negative macros with 400-style errors (Turn 20 — no silent clamping)', () => {
+    const { error } = normalizeMealInput({ calories: -5, protein: -3 })
+    assert.match(error, /calories must be a non-negative number/)
+    assert.match(normalizeMealInput({ protein: -3 }).error, /protein must be a non-negative number/)
   })
 
-  it('caps absurd values', () => {
-    const { value } = normalizeMealInput({ calories: 99999999 })
-    assert.ok(value.calories <= 20000)
+  it('rejects absurd values instead of capping them (Turn 20)', () => {
+    const { error } = normalizeMealInput({ calories: 999999 })
+    assert.match(error, /calories must be at most 20,000/)
+  })
+
+  it('rejects non-numeric macros', () => {
+    assert.match(normalizeMealInput({ calories: 'many' }).error, /calories must be a number/)
+  })
+
+  it('records the meal source, defaulting an unknown source to manual (Turn 20)', () => {
+    assert.equal(normalizeMealInput({ calories: 100, source: 'ai-photo' }).value.source, 'ai-photo')
+    assert.equal(normalizeMealInput({ calories: 100, source: 'bogus' }).value.source, 'manual')
+    assert.equal(normalizeMealInput({ calories: 100 }).value.source, 'manual')
   })
 
   it('rejects invalid dates', () => {

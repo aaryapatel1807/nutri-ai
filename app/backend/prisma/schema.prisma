@@ -85,6 +85,10 @@ model Meal {
   mealType  String   @default("Breakfast")
   date      DateTime @default(now())
   createdAt DateTime @default(now())
+  // Turn 20 — where the numbers came from (manual / food-db / ai-recipe /
+  // ai-photo / barcode). AI entries are estimates and the log tags them
+  // "(est.)". Null = logged before this field existed (treated as manual).
+  source    String?
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, date])
@@ -156,6 +160,25 @@ model PersonalRecord {
 
   @@unique([userId, exercise])
   @@index([userId])
+}
+
+// Turn 20 (P0-5) — access-token denylist. Logout used to revoke only the
+// refresh token, so the access JWT stayed valid for its full 1h. Now every
+// access token carries a jti, and logout inserts its SHA-256 hash here;
+// authMiddleware rejects any token whose jti is listed. Rows are tiny and
+// expire with the token (expiresAt), so the table never grows unboundedly
+// — a periodic cleanup can delete expired rows, but nothing breaks if it
+// never runs (the lookup is by exact hash).
+model RevokedToken {
+  id        String   @id @default(cuid())
+  jtiHash   String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Badge {

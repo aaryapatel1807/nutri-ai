@@ -1533,11 +1533,18 @@ export default function MealPlanPage() {
                   )}
                   {/* Turn 18 — show the delta vs the user's computed target
                       before they start a plan, so the plan's numbers never
-                      silently overwrite personalised goals. */}
+                      silently overwrite personalised goals. Turn 20 — flag
+                      protein that does not scale: a fixed plan's grams are
+                      the same for a 55 kg user as for a 90 kg one. */}
                   {meProfile?.calorieGoal && (() => { const delta = planDelta(selectedPlan); return delta && (
                     <div style={{ marginTop:'16px', padding:'12px 14px', borderRadius:'12px', background:'rgba(79,211,237,0.08)', border:'1px solid rgba(79,211,237,0.25)', fontSize:'0.85rem', color:'var(--text-primary)' }}>
                       Your target: <b>{meProfile.calorieGoal.toLocaleString('en-GB')} kcal/day</b> · This plan: <b>{selectedPlan.calories.toLocaleString('en-GB')} kcal/day</b> ({delta.text}).
                       Starting this plan sets your goals to the plan&apos;s numbers.
+                      {meProfile?.weight && selectedPlan.protein / meProfile.weight > 2.2 && (
+                        <span style={{ display:'block', marginTop:'6px', color:'#FFB020' }}>
+                          ⚠️ Protein {selectedPlan.protein} g = {(selectedPlan.protein / meProfile.weight).toFixed(1)} g/kg for your {meProfile.weight} kg — above the 2.2 g/kg upper range. The plan&apos;s meals deliver this much.
+                        </span>
+                      )}
                     </div>
                   ) })()}
                   <div style={{ display:'flex', gap:'12px', marginTop:'28px', flexWrap:'wrap' }}>

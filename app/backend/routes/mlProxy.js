@@ -210,11 +210,29 @@ async function buildProfileContext(userId) {
     if (u.isPregnant) gates.push('pregnant')
     if (u.hasDiabetes) gates.push('diabetes')
     if (u.hasEatingDisorder) gates.push('eating-disorder history')
+    // Turn 20 — the gate list used to omit under-18 and underweight even
+    // though the guardrails text named them, so the model was never TOLD
+    // the user was a minor or underweight and prescribed deficits anyway.
+    // Age/BMI are computed from the same dob/height/weight as the rest of
+    // this context, never from client input.
+    let age = null
+    if (u.dob) {
+      const a = new Date().getFullYear() - parseInt(String(u.dob).slice(0, 4), 10)
+      if (a >= 10 && a <= 100) age = a
+    }
+    if (age != null && age < 18) gates.push('under 18')
+    if (u.height && u.weight) {
+      const bmi = u.weight / ((u.height / 100) ** 2)
+      if (bmi < 18.5) gates.push(`underweight (BMI ${Math.round(bmi * 10) / 10})`)
+    }
     if (gates.length) bits.push(`HEALTH GATE ACTIVE (${gates.join(', ')}) — do NOT prescribe any calorie deficit or weight-loss plan; advise talking to a clinician`)
     const ctx = bits.length ? `\n\nUser profile: ${bits.join(', ')}.` : ''
     const targets = [u.calorieGoal, u.proteinGoal, u.carbGoal, u.fatGoal].every(Number.isFinite)
       ? `\nThe user's app targets are BINDING: ${u.calorieGoal} kcal/day, ${u.proteinGoal}g protein, ${u.carbGoal}g carbs, ${u.fatGoal}g fat. Do not contradict these numbers.`
-      : ''
+      // Turn 20 — no targets on file (fresh demo, never onboarded): say so
+      // and forbid inventing numbers. The old silence let the model sell
+      // the demo persona's 2,560 kcal maintenance as a deficit.
+      : `\nThe user has NO calorie/macro targets set yet — do NOT invent numbers for them (no assumed weight, age or 2,560 kcal default). Say their targets are not set and ask them to complete onboarding first.`
     return ctx + targets
   } catch {
     return ''

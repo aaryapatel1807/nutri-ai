@@ -60,7 +60,10 @@ const ACCESS_TOKEN_TTL = '1h'
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 days
 
 function signAccessToken(userId) {
-  return jwt.sign({ userId }, process.env.JWT_SECRET, {
+  // Turn 20 — every access token carries a jti so logout can revoke it
+  // (see RevokedToken). Tokens issued before this deploy have no jti and
+  // cannot be individually revoked — they simply expire within 1h.
+  return jwt.sign({ userId, jti: crypto.randomUUID() }, process.env.JWT_SECRET, {
     algorithm: 'HS256',
     expiresIn: ACCESS_TOKEN_TTL,
   })
@@ -396,12 +399,38 @@ router.post('/refresh', async (req, res) => {
   }
 })
 
-// LOGOUT — revoke the refresh token server-side (the access token simply
-// expires within the hour). Also clears nothing client-side; the frontend
-// removes its stored tokens itself.
+// LOGOUT — revoke the refresh token AND denylist this access token's jti
+// (Turn 20), so the access token stops working immediately instead of
+// staying valid for its full 1h. Also clears nothing client-side; the
+// frontend removes its stored tokens itself. Limitation: `all` revokes
+// every refresh token but only THIS access token — other devices' access
+// tokens (issued, never presented at logout) are not denylisted, because
+// issued jtis are not stored; they expire within 1h on their own.
 router.post('/logout', async (req, res) => {
   try {
     const { refreshToken, all } = req.body || {}
+    // Turn 20 — revoke the ACCESS token too, not just the refresh token.
+    // Logout used to leave the access JWT valid for its full 1h. The jti
+    // from the Authorization header is denylisted (hashed, expiring with
+    // the token); authMiddleware rejects it on every later request. A
+    // missing/expired/invalid header still revokes the refresh token.
+    if (req.headers.authorization) {
+      try {
+        const token = req.headers.authorization.split(' ')[1]
+        const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] })
+        if (decoded.jti && prisma.revokedToken) {
+          await prisma.revokedToken.upsert({
+            where: { jtiHash: crypto.createHash('sha256').update(decoded.jti).digest('hex') },
+            update: {},
+            create: {
+              jtiHash: crypto.createHash('sha256').update(decoded.jti).digest('hex'),
+              userId: decoded.userId,
+              expiresAt: new Date(decoded.exp * 1000),
+            },
+          })
+        }
+      } catch { /* expired/invalid access token — nothing to denylist */ }
+    }
     if (all && req.headers.authorization) {
       // Revoke every session: needs the access token to identify the user.
       // (Verified manually here because this route is intentionally public —
@@ -765,6 +794,16 @@ router.put('/profile', authMiddleware, async (req, res) => {
           } else if (updates.calorieGoal < floor) {
             warnings.push(`${updates.calorieGoal.toLocaleString('en-GB')} kcal/day is below the ${floor.toLocaleString('en-GB')} kcal/day minimum — your target was raised to the floor.`)
             updates.calorieGoal = floor
+          }
+          // Turn 20 — fixed plans don't scale protein: Fat Loss Shred is
+          // 163 g, which is ~3.0 g/kg for a 55 kg user. Flag it (don't
+          // silently clamp — the user chose the plan and its meals deliver
+          // that much), so the UI can say so instead of storing it quietly.
+          if (updates.proteinGoal != null && merged.weight) {
+            const perKg = updates.proteinGoal / merged.weight
+            if (perKg > 2.2) {
+              warnings.push(`This plan sets protein to ${updates.proteinGoal} g/day — ${perKg.toFixed(1)} g/kg for your ${merged.weight} kg, above the 2.2 g/kg upper range most guidelines use. The plan's meals deliver that much; check it suits you.`)
+            }
           }
         }
       }

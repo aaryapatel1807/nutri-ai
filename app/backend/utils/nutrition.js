@@ -8,19 +8,28 @@ const MEAL_TYPES = ['Breakfast', 'Lunch', 'Dinner', 'Snack']
 // Sanity caps: a single meal above these is certainly a data-entry error.
 const CAPS = { calories: 20000, protein: 2000, carbs: 2000, fat: 2000 }
 
-function toNum(v, cap) {
-  let n = parseFloat(v)
-  if (!Number.isFinite(n)) return 0
-  if (n < 0) n = 0 // negative macros are never valid
-  return Math.min(n, cap)
+// Strict numeric check for meal fields: blank/absent → 0 (not an error —
+// the logger sends '' for untouched macro fields), but a present value
+// must be a finite number, ≥ 0 and ≤ the cap. Turn 20: -5 kcal used to be
+// stored as 0 and 999999 as 20,000 — silent clamping hid data-entry errors
+// and made the log lie. Now they are 400s, like weight validation.
+function strictMealNum(v, cap, field) {
+  if (v === undefined || v === null || v === '') return { value: 0 }
+  const n = Number(v)
+  if (!Number.isFinite(n)) return { error: `${field} must be a number` }
+  if (n < 0) return { error: `${field} must be a non-negative number` }
+  if (n > cap) return { error: `${field} must be at most ${cap.toLocaleString('en-GB')}` }
+  return { value: n }
 }
+
+const MEAL_SOURCES = ['manual', 'food-db', 'ai-recipe', 'ai-photo', 'barcode']
 
 /**
  * Validate + normalize a meal-log request body.
- * @returns {{ error: string } | { value: { name, calories, protein, carbs, fat, mealType, date } }}
+ * @returns {{ error: string } | { value: { name, calories, protein, carbs, fat, mealType, date, source } }}
  */
 function normalizeMealInput(body = {}) {
-  const { name, calories, protein, carbs, fat, mealType, date } = body
+  const { name, calories, protein, carbs, fat, mealType, date, source } = body
 
   let parsedDate = new Date()
   if (date !== undefined && date !== null && date !== '') {
@@ -30,15 +39,23 @@ function normalizeMealInput(body = {}) {
 
   const type = MEAL_TYPES.includes(mealType) ? mealType : 'Breakfast'
 
+  const fields = {}
+  const raw = { calories, protein, carbs, fat }
+  for (const [field, cap] of [['calories', CAPS.calories], ['protein', CAPS.protein], ['carbs', CAPS.carbs], ['fat', CAPS.fat]]) {
+    const r = strictMealNum(raw[field], cap, field)
+    if (r.error) return { error: r.error }
+    fields[field] = r.value
+  }
+
   return {
     value: {
       name: (typeof name === 'string' && name.trim()) || 'Unknown',
-      calories: toNum(calories, CAPS.calories),
-      protein: toNum(protein, CAPS.protein),
-      carbs: toNum(carbs, CAPS.carbs),
-      fat: toNum(fat, CAPS.fat),
+      ...fields,
       mealType: type,
       date: parsedDate,
+      // Turn 20 — where the numbers came from. AI entries are estimates and
+      // the log tags them "(est.)"; an unknown source defaults to manual.
+      source: MEAL_SOURCES.includes(source) ? source : 'manual',
     },
   }
 }
@@ -309,14 +326,34 @@ function computeTargets({ gender, age, heightCm, weightKg, activityLevel, fitnes
 // boxing / combat 7.0, functional circuit 5.5, core / moderate
 // calisthenics 4.0, yoga 2.5. Unknown categories fall back to 5.0 and are
 // labelled as estimates by the caller.
+//
+// Turn 20 — TWO MET tables, because the app measures two different things:
+//   * metForCategory: the ACTIVE MET (Compendium) — energy while actually
+//     moving. Use it only when the duration is active time.
+//   * sessionMetForCategory: the SESSION AVERAGE. The running timer keeps
+//     going through rest periods, so a session total at the active MET
+//     overstates strength calories by 40–90% (round-3 review: 6.0 MET ×
+//     total timer minutes incl. rest). Session totals (workoutCalories)
+//     use these lower averages: strength 4.0, calisthenics 4.5, core 3.5,
+//     functional 4.5, cardio 7.0, athletic 7.0, combat 6.0, flexibility
+//     2.5 (continuous — no rest sets, unchanged).
 const CATEGORY_METS = {
   strength: 6.0, cardio: 8.0, core: 4.0, flexibility: 2.5,
   functional: 5.5, calisthenics: 6.0, athletic: 8.0, combat: 7.0,
+}
+const SESSION_METS = {
+  strength: 4.0, cardio: 7.0, core: 3.5, flexibility: 2.5,
+  functional: 4.5, calisthenics: 4.5, athletic: 7.0, combat: 6.0,
 }
 
 function metForCategory(category) {
   const key = String(category || '').toLowerCase().trim()
   return CATEGORY_METS[key] ?? 5.0
+}
+
+function sessionMetForCategory(category) {
+  const key = String(category || '').toLowerCase().trim()
+  return SESSION_METS[key] ?? 4.0
 }
 
 /** MET-based calories for a session. Returns null without weight/duration. */
@@ -328,8 +365,10 @@ function metCalories({ met, weightKg, durationMin }) {
   return Math.round(m * w * (mins / 60))
 }
 
+// Session total: the timer includes rest, so this uses the SESSION-average
+// MET, not the active MET — and the result is an estimate (callers label it).
 function workoutCalories({ category, weightKg, durationMin }) {
-  return metCalories({ met: metForCategory(category), weightKg, durationMin })
+  return metCalories({ met: sessionMetForCategory(category), weightKg, durationMin })
 }
 
 // ─── Weight forecast with a confidence band ─────────────────────────────────
@@ -365,5 +404,5 @@ module.exports = {
   MEAL_TYPES, normalizeMealInput, sumMacros, macroSplit,
   activityFactor, mifflinBmr, mifflinTdee, calorieFloorKcal, bmiOf,
   safetyGate, normalizeDiet, macroTargets, goalAdjustment, computeTargets,
-  metForCategory, metCalories, workoutCalories, forecastWeight, KCAL_PER_KG,
+  metForCategory, sessionMetForCategory, metCalories, workoutCalories, forecastWeight, KCAL_PER_KG,
 }

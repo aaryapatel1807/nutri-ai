@@ -149,13 +149,17 @@ function nestedSetRows(setRows) {
 
 // POST /api/workouts - log completed workout, including per-exercise detail
 // (sets/reps/weight) as WorkoutExercise rows so history survives device changes.
+// Turn 20 — field aliases: older clients send `type` (not `category`) and
+// `caloriesBurned` (not `calories`). Both used to be silently IGNORED —
+// the workout saved with the default category and 0 kcal. They are now
+// accepted as aliases (explicit `category`/`calories` still win).
 router.post('/', authMiddleware, async (req, res) => {
   try {
-    const { name, duration, calories, category, difficulty, exercises } = req.body
+    const { name, duration, calories, caloriesBurned, category, type, difficulty, exercises } = req.body
 
     const dur = parseWorkoutNumber(duration, 'duration')
     if (dur && dur.error) return res.status(400).json({ error: dur.error })
-    const cal = parseWorkoutNumber(calories, 'calories')
+    const cal = parseWorkoutNumber(calories ?? caloriesBurned, 'calories')
     if (cal && cal.error) return res.status(400).json({ error: cal.error })
 
     let exerciseRows = []
@@ -173,7 +177,7 @@ router.post('/', authMiddleware, async (req, res) => {
         name:       name || 'Workout',
         duration:   dur ? dur.value : 0,
         calories:   cal ? cal.value : 0,
-        category:   category || 'Strength',
+        category:   category || type || 'Strength',
         difficulty: difficulty || 'Intermediate',
         exercises: exerciseRows.length ? {
           create: exerciseRows.map((row, i) => {

@@ -127,15 +127,23 @@ async function analyseEnergyBalance(userId, user) {
     const key = m.date.toISOString().slice(0, 10)
     intakeByDay.set(key, (intakeByDay.get(key) || 0) + (Number(m.calories) || 0))
   }
-  const intakeDays = intakeByDay.size
+  // Turn 20 — days under 1,000 kcal are partial-logging days (a single
+  // snack logged, a forgotten dinner), not real intake days. Counting one
+  // as a full intake day dragged the learned TDEE down. They are excluded
+  // from the average AND from the intake-day count.
+  const MIN_INTAKE_KCAL_PER_DAY = 1000
+  const lowIntakeDaysExcluded = [...intakeByDay.values()].filter(v => v < MIN_INTAKE_KCAL_PER_DAY).length
+  const fullIntakeDays = [...intakeByDay.entries()].filter(([, v]) => v >= MIN_INTAKE_KCAL_PER_DAY)
+  const intakeDays = fullIntakeDays.length
   if (intakeDays < MIN_INTAKE_DAYS) {
     return {
       ok: false, reason: 'insufficient_intake_data',
       weightReadings: daily.length, spanDays: round2(spanDays), intakeDays,
-      need: `Log meals on at least ${MIN_INTAKE_DAYS} days in the last ${WINDOW_DAYS}`
+      lowIntakeDaysExcluded,
+      need: `Log meals on at least ${MIN_INTAKE_DAYS} days in the last ${WINDOW_DAYS} (days under 1,000 kcal don't count — they look like partial logging)`
     }
   }
-  const avgIntake = [...intakeByDay.values()].reduce((a, b) => a + b, 0) / intakeDays
+  const avgIntake = fullIntakeDays.reduce((a, [, v]) => a + v, 0) / intakeDays
 
   const latestWeightKg = await getLatestWeightKg(userId, user)
   const formulaAnchor = mifflinTdee(user, latestWeightKg)
@@ -163,6 +171,7 @@ async function analyseEnergyBalance(userId, user) {
     daysCovered: Math.round(spanDays),
     weightReadings: daily.length,
     intakeDays,
+    lowIntakeDaysExcluded,
     confidence,
     series: daily.map(w => ({ date: w.date.toISOString().slice(0, 10), weight: round2(w.weight) }))
   }
@@ -328,6 +337,12 @@ router.get('/weight-forecast', authMiddleware, async (req, res) => {
       currentWeightKg: latestWeightKg,
       calorieTarget, tdee: base,
       safetyGate: formula.safetyGate,
+      // Turn 20 — say so plainly when the forecast is maintenance-only:
+      // a gated profile must never be shown a weight-loss projection as if
+      // it were a plan.
+      gateNote: formula.safetyGate.active
+        ? 'Forecast is at maintenance — no deficit is projected for this profile. Talk to a clinician before aiming for weight loss.'
+        : null,
       ...forecast,
       note: 'Estimate from your calorie target vs expenditure (1 kg ≈ 7,700 kcal). The band is uncertainty, not a promise — actual weight moves with water, food and logging accuracy.',
     })
