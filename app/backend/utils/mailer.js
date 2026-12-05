@@ -1,8 +1,7 @@
 // ---------------------------------------------------------------------------
 // Outgoing mail (password-reset emails). Turn 11: real provider, fail-closed.
 //
-// Provider selection, in order — first configured wins:
-//
+// Provider selection — a FALLBACK CHAIN, not first-wins (Turn 17):
 //   1. Resend (free tier, no card):  RESEND_API_KEY
 //        POST https://api.resend.com/emails
 //   2. Brevo (free tier, no card):   BREVO_API_KEY
@@ -17,9 +16,26 @@
 //      the full reset link (raw token) into server logs, which is exactly
 //      how reset tokens leak.
 //
-// Sender: EMAIL_FROM, e.g. "NutriAI <hello@nutriai.app>" (Resend needs a
-// verified sender domain; Brevo needs a validated sender). No key is ever
-// hardcoded here — set them in the environment (see .env.example).
+// WHY A CHAIN (verified live 5 Dec 2026): Resend's free tier without a
+// verified domain can ONLY email the Resend account owner's own address —
+// anything else is refused with 403 "You can only send testing emails to
+// your own email address" (Resend docs). The live backend proved it: a
+// reset for aaryapatel1807@gmail.com (the Resend account owner) arrived in
+// his Gmail, while every other user got 502. The old code tried Resend
+// first and stopped, so a Brevo key sitting in the env would never even be
+// attempted. Now a provider rejection falls through to the next one, and
+// the send only fails when EVERY configured provider has refused.
+// The fix for real users is a Brevo sender: validate aaryapatel1807@gmail.com
+// as a sender in Brevo (free, 300/day, no card — Brevo emails a confirmation
+// link to that Gmail), set BREVO_API_KEY + EMAIL_FROM="NutriAI
+// <aaryapatel1807@gmail.com>" in Vercel, and redeploy. Resend's key may stay
+// set — the chain falls through it — but removing it avoids one wasted
+// failing call per email.
+//
+// Sender: EMAIL_FROM, e.g. "NutriAI <hello@nutriai.app>". It MUST be a sender
+// the provider that ends up sending will accept: a verified domain for
+// Resend, a validated sender address for Brevo. No key is ever hardcoded
+// here — set them in the environment (see .env.example).
 //
 // SECURITY: reset links/tokens are NEVER written to any log, error message
 // or response. Errors name the provider and the HTTP status only.
@@ -34,6 +50,17 @@ function getMailerProvider() {
   if (process.env.BREVO_API_KEY) return 'brevo'
   if (process.env.MAILER_WEBHOOK_URL) return 'webhook'
   return null
+}
+
+// Every configured provider, in try order. The send loop walks this list so
+// one provider's rejection (e.g. Resend's sandbox 403 for a non-owner
+// recipient) falls through to the next instead of failing the email.
+function configuredProviders() {
+  const list = []
+  if (process.env.RESEND_API_KEY) list.push('resend')
+  if (process.env.BREVO_API_KEY) list.push('brevo')
+  if (process.env.MAILER_WEBHOOK_URL) list.push('webhook')
+  return list
 }
 
 function isEmailConfigured() {
@@ -70,11 +97,7 @@ async function _postJson(url, headers, body) {
   }
 }
 
-async function sendEmail({ to, subject, text, html }) {
-  if (!to || !subject || !text) throw new Error('sendEmail requires to, subject and text')
-  const provider = getMailerProvider()
-  if (!provider) throw notConfiguredError()
-
+async function sendVia(provider, { to, subject, text, html }) {
   if (provider === 'resend') {
     await _postJson(RESEND_URL,
       { Authorization: `Bearer ${process.env.RESEND_API_KEY}` },
@@ -98,6 +121,30 @@ async function sendEmail({ to, subject, text, html }) {
 
   // Legacy webhook relay.
   await _postJson(process.env.MAILER_WEBHOOK_URL, {}, { to, subject, text, html: html || text })
+}
+
+async function sendEmail({ to, subject, text, html }) {
+  if (!to || !subject || !text) throw new Error('sendEmail requires to, subject and text')
+  const providers = configuredProviders()
+  if (providers.length === 0) throw notConfiguredError()
+
+  // Turn 17 — fallback chain: try each configured provider in order. A
+  // rejection from one (Resend's sandbox 403, a bad key, a provider outage)
+  // falls through to the next; the email only fails when every provider
+  // has refused. Failures name provider + HTTP status only — never the
+  // response body, which echoes the payload containing the reset link.
+  const failures = []
+  for (const provider of providers) {
+    try {
+      await sendVia(provider, { to, subject, text, html })
+      return
+    } catch (e) {
+      failures.push(`${provider}: ${e.code || e.message}`)
+    }
+  }
+  const err = new Error(`Email send failed (${failures.join('; ')})`)
+  err.code = 'EMAIL_SEND_FAILED'
+  throw err
 }
 
 function frontendUrl() {

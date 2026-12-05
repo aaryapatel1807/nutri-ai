@@ -124,6 +124,51 @@ describe('mailer with Brevo configured', () => {
   })
 })
 
+describe('mailer provider fallback (Turn 17)', () => {
+  // Fetch stub that answers each call from a sequence, so the first call can
+  // fail (e.g. Resend's sandbox 403) and the second succeed.
+  function stubFetchSeq(responses) {
+    fetchCalls = []
+    let i = 0
+    global.fetch = async (url, opts) => {
+      fetchCalls.push({ url, opts })
+      const r = responses[Math.min(i++, responses.length - 1)]
+      return { ok: r.ok, status: r.status }
+    }
+  }
+
+  it('falls through a Resend 403 to Brevo when both keys are set', async () => {
+    process.env.RESEND_API_KEY = 're_test_key'
+    process.env.BREVO_API_KEY = 'brevo_test_key'
+    stubFetchSeq([{ ok: false, status: 403 }, { ok: true, status: 200 }])
+    const restore = captureConsole()
+    try {
+      await mailer.sendPasswordResetEmail('someone-else@example.com', TOKEN)
+    } finally { restore() }
+    assert.equal(fetchCalls.length, 2)
+    assert.equal(fetchCalls[0].url, 'https://api.resend.com/emails')
+    assert.equal(fetchCalls[1].url, 'https://api.brevo.com/v3/smtp/email')
+    const body = JSON.parse(fetchCalls[1].opts.body)
+    assert.equal(body.to[0].email, 'someone-else@example.com')
+    assert.ok(!logged.join('\n').includes(TOKEN), 'raw token leaked to console')
+  })
+
+  it('rejects with EMAIL_SEND_FAILED only when every provider refuses', async () => {
+    process.env.RESEND_API_KEY = 're_test_key'
+    process.env.BREVO_API_KEY = 'brevo_test_key'
+    stubFetchSeq([{ ok: false, status: 403 }, { ok: false, status: 500 }])
+    const restore = captureConsole()
+    try {
+      await assert.rejects(
+        mailer.sendPasswordResetEmail('a@example.com', TOKEN),
+        (e) => e.code === 'EMAIL_SEND_FAILED' && /resend.*403/.test(e.message) && /brevo.*500/.test(e.message),
+      )
+    } finally { restore() }
+    assert.equal(fetchCalls.length, 2)
+    assert.ok(!logged.join('\n').includes(TOKEN), 'raw token leaked to console on failure')
+  })
+})
+
 describe('Turn 14 — verification email (same provider, same fail-closed rules)', () => {
   it('rejects with EMAIL_NOT_CONFIGURED and sends nothing when no provider is set', async () => {
     stubFetch()
