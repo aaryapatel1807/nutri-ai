@@ -100,6 +100,12 @@ api.interceptors.response.use(
 export const auth = {
   register: (data) => api.post('/api/auth/register', data),
   login: (data) => api.post('/api/auth/login', data),
+  // Google sign-in (Turn 23): the GIS button returns an ID token, which
+  // the backend verifies server-side before minting our JWT pair.
+  googleLogin: (idToken) => api.post('/api/auth/google', { idToken }),
+  // Whether Google sign-in is configured + the public client ID for GIS.
+  // The button hides itself when this reports enabled: false.
+  googleConfig: () => api.get('/api/auth/google/config'),
   demoLogin: () => api.post('/api/auth/demo', {}),
   resetDemo: () => api.post('/api/auth/demo/reset', {}),
   // Turn 18 — load the sample week into a demo account, on demand only.

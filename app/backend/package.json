@@ -5,7 +5,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "vercel-build": "prisma generate && prisma db push --accept-data-loss && node prisma/seed.js",
-    "test": "node --test test/nutrition.test.js test/coach-safety.test.js test/coaching-targets.test.js test/demo-targets.test.js test/workouts-history.test.js test/turn20.test.js test/meals-idempotency.test.js test/ssrf.test.js test/validation.test.js test/mailer.test.js test/mailer-gmail.test.js test/limits.test.js"
+    "test": "node --test test/nutrition.test.js test/coach-safety.test.js test/coaching-targets.test.js test/demo-targets.test.js test/workouts-history.test.js test/turn20.test.js test/meals-idempotency.test.js test/ssrf.test.js test/validation.test.js test/mailer.test.js test/mailer-gmail.test.js test/limits.test.js test/google-auth.test.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.4.2",
@@ -17,6 +17,7 @@
     "express": "^4.21.2",
     "express-rate-limit": "^7.1.5",
     "form-data": "^4.0.5",
+    "google-auth-library": "^11.3.4",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.10.0",

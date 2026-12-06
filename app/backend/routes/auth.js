@@ -8,6 +8,7 @@ const { prisma } = require('../prisma.config')
 const { hashToken } = require('../utils/tokenCrypto')
 const { sendPasswordResetEmail, sendVerificationEmail, isEmailConfigured } = require('../utils/mailer')
 const { computeTargets, calorieFloorKcal } = require('../utils/nutrition')
+const googleAuth = require('../utils/googleAuth')
 const { validateWeight, WATER_GOAL_MIN_L, WATER_GOAL_MAX_L } = require('../utils/limits')
 
 // Stricter limits on the credential endpoints (brute-force protection)
@@ -180,6 +181,87 @@ router.post('/login', authLimiter, async (req, res) => {
     console.error('Login error:', err.message)
     res.status(500).json({ error: 'Login failed' })
   }
+})
+
+// GOOGLE SIGN-IN — POST /api/auth/google
+//
+// Flow: the frontend renders Google's own "Continue with Google" button
+// (Google Identity Services). Google returns an ID token; the frontend
+// sends it here and this endpoint verifies it server-side against Google
+// (signature, audience = our GOOGLE_CLIENT_ID, issuer, expiry — see
+// utils/googleAuth.js). The email in a verified token is Google-verified,
+// so:
+//  * an existing account with that email is LINKED (no new account, no
+//    password needed) and marked emailVerified;
+//  * otherwise a new account is created with emailVerified already true
+//    and an unusable random password — password login stays impossible
+//    for it, because the password is a 48-byte secret nobody knows.
+// The response is the SAME token-pair shape as POST /login (1h access JWT
+// with jti — so logout and the RevokedToken denylist work exactly the
+// same — plus a 30-day rotating refresh token), plus isNewUser so the
+// frontend knows whether to send the user to onboarding.
+// Fail-closed: without GOOGLE_CLIENT_ID the endpoint is 503, never a
+// fake success. Rate-limited like login (authLimiter).
+router.post('/google', authLimiter, async (req, res) => {
+  try {
+    const { idToken } = req.body || {}
+    if (!idToken || typeof idToken !== 'string')
+      return res.status(400).json({ error: 'Google ID token required' })
+
+    if (!googleAuth.isGoogleConfigured())
+      return res.status(503).json({ error: 'Google sign-in is not configured yet — please sign in with email and password.' })
+
+    let payload
+    try {
+      payload = await googleAuth.verifyGoogleIdToken(idToken)
+    } catch (e) {
+      console.error('Google token verification failed:', e.message)
+      return res.status(401).json({ error: 'Google sign-in failed — please try again' })
+    }
+
+    const email = String(payload.email || '').trim().toLowerCase()
+    if (!email || !EMAIL_RE.test(email) || payload.email_verified !== true)
+      return res.status(401).json({ error: 'Google sign-in failed — your Google account email is not verified' })
+
+    const displayName = String(payload.name || '').trim() || email.split('@')[0]
+
+    let user = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+    })
+    let isNewUser = false
+    if (user) {
+      // Link: Google proved ownership of this email. Mark verified —
+      // Google verified it — so the user never sees a verification nudge
+      // for an address Google already confirmed.
+      if (!user.emailVerified) {
+        user = await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } })
+      }
+    } else {
+      const randomPassword = await bcrypt.hash(crypto.randomBytes(48).toString('hex'), 10)
+      user = await prisma.user.create({
+        data: { name: displayName, email, password: randomPassword, emailVerified: true },
+      })
+      isNewUser = true
+    }
+
+    const refreshToken = await issueRefreshToken(user.id)
+    const { password: _pw, ...safeUser } = user
+    res.json({ ...tokenPair(user.id, refreshToken), user: safeUser, isNewUser })
+  } catch (err) {
+    console.error('Google sign-in error:', err.message)
+    res.status(500).json({ error: 'Google sign-in failed' })
+  }
+})
+
+// GOOGLE SIGN-IN CONFIG — GET /api/auth/google/config
+// Lets the frontend know whether Google sign-in is available and which
+// client ID to initialise Google Identity Services with. The client ID
+// is a public identifier (it ships in the page source of every site
+// using GIS), so returning it is safe. No client secret exists for this
+// flow and nothing secret is ever returned here.
+router.get('/google/config', (req, res) => {
+  const clientId = googleAuth.getClientId()
+  res.json({ enabled: Boolean(clientId), clientId: clientId || null })
 })
 
 // DEMO LOGIN — one-tap guest access, no name/email/password required.

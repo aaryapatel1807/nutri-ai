@@ -5,6 +5,7 @@ import {
   Camera, Dumbbell, Flame, Eye, EyeOff, Mail, Lock, User, Sun, Moon,
 } from 'lucide-react'
 import { auth } from '../lib/api'
+import GoogleSignIn from '../components/shared/GoogleSignIn'
 import { useTheme } from '../components/shared/ThemeContext'
 import Wordmark from '../components/shared/Wordmark'
 
@@ -483,6 +484,12 @@ function AuthChapter() {
     }
   }
 
+  // Google sign-in: a brand-new Google account goes to onboarding (like
+  // a fresh signup); an existing linked account goes to the dashboard.
+  const handleGoogleSuccess = (data) => {
+    persist(data, { isSignup: data.isNewUser === true })
+  }
+
   const toggleMode = (signIn) => {
     setIsSignIn(signIn); setError(''); setShowPw(false); setShowPw2(false)
   }
@@ -571,6 +578,15 @@ function AuthChapter() {
                 </button>
               </form>
             )}
+
+            {/* Google sign-in (Turn 23) — hidden until GOOGLE_CLIENT_ID is
+                set in Vercel; the button is Google's own rendered button. */}
+            <GoogleSignIn
+              isSignIn={isSignIn}
+              disabled={loading}
+              onSuccess={handleGoogleSuccess}
+              onError={fail}
+            />
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0 0' }}>
               <div style={{ flex: 1, height: 1, background: 'var(--auth-card-border-color, rgba(0,0,0,0.1))' }} />
