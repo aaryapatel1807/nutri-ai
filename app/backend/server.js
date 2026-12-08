@@ -38,7 +38,14 @@ app.use(cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  // Turn 24 — Idempotency-Key MUST be listed here. Turn 21 made the meal
+  // logger send it on every POST /api/meals; a browser cross-origin POST
+  // with a non-safelisted custom header triggers a CORS preflight, and a
+  // preflight that does not list the header makes the browser refuse to
+  // send the request at all (no error.response — the UI's generic "check
+  // your connection" banner). Direct API calls never preflight, which is
+  // why the server looked fine while every UI meal save failed.
+  allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
 }))
 
 // ✅ Handle preflight requests for all routes
