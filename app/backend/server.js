@@ -20,6 +20,11 @@ app.set('trust proxy', 1)
 // ✅ Allowed Origins
 const allowedOrigins = [
   process.env.FRONTEND_URL,
+  // Trial: mobile-first rebuild (nutriai-mobile-first.vercel.app) talks to
+  // this same backend. Without its origin here, the browser refuses every
+  // cross-origin call from the trial — register/login/demo login all fail
+  // with a CORS preflight error while direct API calls look fine.
+  'https://nutriai-mobile-first.vercel.app',
   'http://localhost:3000',
   'http://localhost:5173',
 ].filter(Boolean)
