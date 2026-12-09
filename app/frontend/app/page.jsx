@@ -11,21 +11,28 @@ import Wordmark from '../components/shared/Wordmark'
 
 /* ═══════════════════════════════════════════════════════════════════
    NutriAI — cinematic 3D storytelling landing.
-   Dark-first. Electric blue rationed (CTAs, rings, key numerals only).
+   Theme-aware: charcoal cinematic in dark mode, warm paper in light
+   mode — the root, glass and inputs resolve through the theme tokens,
+   so Light Mode is light everywhere, not just in the sign-in card.
+   Electric blue rationed (CTAs, rings, key numerals only).
    Reduced-motion: static composed states, no scroll-driven animation.
    ═══════════════════════════════════════════════════════════════════ */
 
 /* Turn 15: the landing's coral accents now resolve through the shared token
    --pop-coral (globals.css) via color-mix, and CTAs already used
    --brand-gradient, so landing and app can never drift apart again.
-   Surfaces stay literal on purpose: the landing is dark-first and its
-   charcoal (#141210 ≈ app dark surface) is the same value as the app's. */
+   Turn 25: the landing is theme-aware like every other page — light by
+   default (the app's --bg-primary/--text-primary tokens), charcoal
+   (#141210 ≈ app dark surface) only under html[data-theme="dark"]. Before
+   this, .nl-root was hardcoded charcoal, so in Light Mode only the
+   sign-in card went white while the rest of the landing stayed black. */
 const CHARCOAL = '#141210'
 const CREAM = '#F5EFE4'
 const HAIRLINE = 'color-mix(in srgb, var(--pop-coral) 12%, transparent)' // tint of --pop-coral
 
 const LANDING_CSS = `
-.nl-root { background:${CHARCOAL}; color:${CREAM}; font-family:'Satoshi',sans-serif; overflow-x:clip; }
+.nl-root { background:var(--bg-primary); color:var(--text-primary); font-family:'Satoshi',sans-serif; overflow-x:clip; }
+html[data-theme="dark"] .nl-root { background:${CHARCOAL}; color:${CREAM}; }
 .nl-root ::selection { background:color-mix(in srgb, var(--pop-coral) 35%, transparent); color:#141210; }
 .nl-campaign { font-family:'Clash Display',sans-serif; font-weight:700; text-transform:uppercase; line-height:.92; letter-spacing:-.015em; }
 .nl-squeeze { display:inline-block; transform:scaleX(.84); transform-origin:left center; }
@@ -38,11 +45,14 @@ const LANDING_CSS = `
 .nl-cta:hover { box-shadow:0 0 32px color-mix(in srgb, var(--pop-coral) 35%, transparent); }
 .nl-cta:active { transform:scale(.97); }
 .nl-cta:disabled { opacity:.6; cursor:wait; }
-.nl-input { width:100%; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:13px 16px; color:${CREAM}; font-size:.95rem; outline:none; box-sizing:border-box; transition:border-color .15s ease; }
-.nl-input::placeholder { color:#6B6560; }
+.nl-input { width:100%; background:var(--input-bg); border:1px solid var(--input-border); border-radius:12px; padding:13px 16px; color:var(--text-primary); font-size:.95rem; outline:none; box-sizing:border-box; transition:border-color .15s ease; }
+.nl-input::placeholder { color:var(--text-muted); }
+html[data-theme="dark"] .nl-input { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.12); color:${CREAM}; }
+html[data-theme="dark"] .nl-input::placeholder { color:#6B6560; }
 .nl-input:focus { border-color:color-mix(in srgb, var(--pop-coral) 55%, transparent); }
 .nl-input:disabled { opacity:.6; }
-.nl-glass { background:linear-gradient(160deg, rgba(34,29,24,.94), rgba(24,20,17,.9)); backdrop-filter:blur(14px) saturate(1.25); -webkit-backdrop-filter:blur(14px) saturate(1.25); border:1px solid rgba(255,255,255,.16); box-shadow:inset 0 1px 0 rgba(255,255,255,.09), 0 18px 44px rgba(20,14,10,.38); }
+.nl-glass { background:linear-gradient(160deg, rgba(255,255,255,.88), rgba(255,255,255,.72)); backdrop-filter:blur(14px) saturate(1.25); -webkit-backdrop-filter:blur(14px) saturate(1.25); border:1px solid rgba(28,25,23,.1); box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 18px 44px rgba(146,110,70,.14); }
+html[data-theme="dark"] .nl-glass { background:linear-gradient(160deg, rgba(34,29,24,.94), rgba(24,20,17,.9)); border:1px solid rgba(255,255,255,.16); box-shadow:inset 0 1px 0 rgba(255,255,255,.09), 0 18px 44px rgba(20,14,10,.38); }
 @keyframes nl-scan { 0%{top:8%} 50%{top:88%} 100%{top:8%} }
 @keyframes nl-floaty { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-12px)} }
 @keyframes nl-cue { 0%,100%{transform:translateY(0);opacity:.9} 50%{transform:translateY(10px);opacity:.4} }
@@ -675,21 +685,21 @@ function LandingHero() {
   return (
     <header style={{ position: 'relative', padding: '72px 4vw 56px', maxWidth: 1200, margin: '0 auto', textAlign: 'center' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 28 }}>
-        <Wordmark size={44} color="#F5EFE4" />
+        <Wordmark size={44} color="var(--text-primary)" />
       </div>
       <p className="nl-kicker" style={{ color: '#FF8A3C', margin: '0 0 18px' }}>AI nutrition coach · Free forever</p>
       <h1 className="nl-campaign" style={{ margin: '0 auto', fontSize: 'clamp(2.4rem, 6.5vw, 4.6rem)', maxWidth: 900 }}>
         Eat the food you love.<br />Know what it&apos;s doing.
       </h1>
-      <p style={{ maxWidth: 640, margin: '22px auto 0', fontSize: '1.08rem', lineHeight: 1.65, color: '#A8A29E' }}>
+      <p style={{ maxWidth: 640, margin: '22px auto 0', fontSize: '1.08rem', lineHeight: 1.65, color: 'var(--text-muted)' }}>
         Log dal rice in seconds, get targets built for your body, and watch your coach learn from your
         actual weight trend — not a generic chart.
       </p>
       <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap', marginTop: 32 }}>
         <a href="#auth" className="nl-cta" style={{ display: 'inline-flex', alignItems: 'center', padding: '15px 32px', fontSize: '1rem', textDecoration: 'none' }}>Start free →</a>
-        <a href="#auth" style={{ display: 'inline-flex', alignItems: 'center', padding: '15px 32px', fontSize: '1rem', fontWeight: 700, color: '#F5EFE4', textDecoration: 'none', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14 }}>Try the demo — no sign-up</a>
+        <a href="#auth" style={{ display: 'inline-flex', alignItems: 'center', padding: '15px 32px', fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', textDecoration: 'none', border: '1px solid var(--input-border)', borderRadius: 14 }}>Try the demo — no sign-up</a>
       </div>
-      <p style={{ marginTop: 18, fontSize: '.85rem', color: '#A8A29E' }}>Free forever · No credit card · 300+ Indian foods</p>
+      <p style={{ marginTop: 18, fontSize: '.85rem', color: 'var(--text-muted)' }}>Free forever · No credit card · 300+ Indian foods</p>
     </header>
   )
 }
@@ -698,13 +708,13 @@ function LandingFeatures() {
   return (
     <section style={{ padding: '20px 4vw 64px', maxWidth: 1200, margin: '0 auto' }}>
       <h2 className="nl-campaign" style={{ fontSize: 'clamp(1.5rem, 3vw, 2rem)', margin: '0 0 8px' }}>Everything you need. Nothing you don&apos;t.</h2>
-      <p style={{ color: '#A8A29E', margin: '0 0 28px', fontSize: '0.98rem' }}>Every feature below is live in the app today.</p>
+      <p style={{ color: 'var(--text-muted)', margin: '0 0 28px', fontSize: '0.98rem' }}>Every feature below is live in the app today.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
         {FEATURES.map(f => (
           <div key={f.title} className="nl-glass" style={{ borderRadius: 20, padding: '24px' }}>
             <div style={{ fontSize: '1.7rem', marginBottom: 12 }}>{f.icon}</div>
             <div style={{ fontWeight: 800, fontSize: '1.05rem', marginBottom: 6 }}>{f.title}</div>
-            <div style={{ color: '#A8A29E', fontSize: '0.92rem', lineHeight: 1.6 }}>{f.text}</div>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.92rem', lineHeight: 1.6 }}>{f.text}</div>
           </div>
         ))}
       </div>
@@ -726,7 +736,7 @@ function LandingHow() {
           <div key={st.n} style={{ borderTop: '2px solid color-mix(in srgb, var(--pop-coral) 40%, transparent)', paddingTop: 16 }}>
             <div style={{ fontFamily: "'Clash Display',sans-serif", fontSize: '2rem', fontWeight: 800, color: '#FF8A3C' }}>{st.n}</div>
             <div style={{ fontWeight: 800, fontSize: '1.05rem', margin: '8px 0 6px' }}>{st.title}</div>
-            <div style={{ color: '#A8A29E', fontSize: '0.92rem', lineHeight: 1.6 }}>{st.text}</div>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.92rem', lineHeight: 1.6 }}>{st.text}</div>
           </div>
         ))}
       </div>
@@ -743,7 +753,7 @@ function LandingPricing() {
           <span style={{ fontFamily: "'Clash Display',sans-serif", fontSize: '2.6rem', fontWeight: 800 }}>₹0</span>
           <span style={{ fontWeight: 700 }}>Free — forever</span>
         </div>
-        <p style={{ color: '#A8A29E', lineHeight: 1.65, margin: '14px 0 0' }}>
+        <p style={{ color: 'var(--text-muted)', lineHeight: 1.65, margin: '14px 0 0' }}>
           Every feature on this page: food logging, barcode and photo scan, AI coach and chat,
           adaptive targets, readiness, workouts, community and recaps. No credit card, no trial
           that turns into a bill, no paid tier.
@@ -757,14 +767,14 @@ function LandingFooter() {
   return (
     <footer style={{ borderTop: '1px solid color-mix(in srgb, var(--pop-coral) 12%, transparent)', padding: '32px 4vw 40px', maxWidth: 1200, margin: '0 auto', display: 'flex', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', alignItems: 'center' }}>
       <div>
-        <Wordmark size={28} color="#F5EFE4" />
-        <div style={{ color: '#A8A29E', fontSize: '0.85rem', marginTop: 4 }}>Track nutrition. Predict health. Get fit with AI.</div>
+        <Wordmark size={28} color="var(--text-primary)" />
+        <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: 4 }}>Track nutrition. Predict health. Get fit with AI.</div>
       </div>
       <nav style={{ display: 'flex', gap: 20, flexWrap: 'wrap', fontSize: '0.9rem' }}>
-        <a href="/privacy" style={{ color: '#A8A29E', textDecoration: 'none' }}>Privacy</a>
-        <a href="/terms" style={{ color: '#A8A29E', textDecoration: 'none' }}>Terms</a>
-        <a href="/help" style={{ color: '#A8A29E', textDecoration: 'none' }}>Help</a>
-        <a href="#top" style={{ color: '#A8A29E', textDecoration: 'none' }}>Back to top ↑</a>
+        <a href="/privacy" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Privacy</a>
+        <a href="/terms" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Terms</a>
+        <a href="/help" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Help</a>
+        <a href="#top" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Back to top ↑</a>
       </nav>
     </footer>
   )

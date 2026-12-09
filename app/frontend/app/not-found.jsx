@@ -5,7 +5,7 @@ import Link from 'next/link'
 export default function NotFound() {
   return (
     <div style={{
-      minHeight: '100vh', background: '#141210', color: '#F5EFE4',
+      minHeight: '100vh', background: 'var(--bg-primary)', color: 'var(--text-primary)',
       fontFamily: "'Satoshi',sans-serif", display: 'flex',
       alignItems: 'center', justifyContent: 'center', padding: '24px',
       boxSizing: 'border-box',
@@ -15,7 +15,7 @@ export default function NotFound() {
         <h1 style={{ fontFamily: "'Clash Display',sans-serif", fontSize: '1.6rem', fontWeight: 800, margin: '16px 0 8px' }}>
           This page doesn&apos;t exist
         </h1>
-        <p style={{ color: '#A8A29E', fontSize: '0.98rem', lineHeight: 1.6, margin: '0 0 28px' }}>
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.98rem', lineHeight: 1.6, margin: '0 0 28px' }}>
           The link may be mistyped, or the page may have moved. Your logged
           data is safe — head back and carry on.
         </p>
@@ -29,15 +29,15 @@ export default function NotFound() {
           </Link>
           <Link href="/dashboard" style={{
             display: 'inline-flex', alignItems: 'center', padding: '13px 28px',
-            borderRadius: 14, border: '1px solid rgba(255,255,255,0.2)',
-            color: '#F5EFE4', fontWeight: 700, textDecoration: 'none', fontSize: '0.95rem',
+            borderRadius: 14, border: '1px solid var(--input-border)',
+            color: 'var(--text-primary)', fontWeight: 700, textDecoration: 'none', fontSize: '0.95rem',
           }}>
             Go to dashboard
           </Link>
           <Link href="/help" style={{
             display: 'inline-flex', alignItems: 'center', padding: '13px 28px',
-            borderRadius: 14, border: '1px solid rgba(255,255,255,0.2)',
-            color: '#F5EFE4', fontWeight: 700, textDecoration: 'none', fontSize: '0.95rem',
+            borderRadius: 14, border: '1px solid var(--input-border)',
+            color: 'var(--text-primary)', fontWeight: 700, textDecoration: 'none', fontSize: '0.95rem',
           }}>
             Help
           </Link>

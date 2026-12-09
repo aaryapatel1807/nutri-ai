@@ -78,7 +78,7 @@ export default function CareersPage() {
           {/* Header */}
           <div className="mb-12">
             <h1 className="text-4xl sm:text-5xl font-bold break-words text-[var(--text-primary)] mb-2">🌟 Join Our Team</h1>
-            <p className="text-gray-400">
+            <p className="text-[var(--text-muted)]">
               Help millions of people achieve their health and fitness goals. We're hiring talented, passionate individuals.
             </p>
           </div>
@@ -120,17 +120,17 @@ export default function CareersPage() {
 
                   {/* Title & Department */}
                   <h3 className="text-xl font-bold text-[var(--text-primary)] mb-1">{job.title}</h3>
-                  <p className="text-sm text-gray-400 mb-4">{job.department}</p>
+                  <p className="text-sm text-[var(--text-muted)] mb-4">{job.department}</p>
 
                   {/* Description */}
-                  <p className="text-gray-300 text-sm mb-4">{job.description}</p>
+                  <p className="text-[var(--text-primary)] text-sm mb-4">{job.description}</p>
 
                   {/* Meta */}
                   <div className="space-y-2 text-sm">
-                    <div className="flex items-center text-gray-400">
+                    <div className="flex items-center text-[var(--text-muted)]">
                       <span className="mr-2">📍</span> {job.location}
                     </div>
-                    <div className="flex items-center text-gray-400">
+                    <div className="flex items-center text-[var(--text-muted)]">
                       <span className="mr-2">⏱️</span> {job.experience}
                     </div>
                   </div>
@@ -155,7 +155,7 @@ export default function CareersPage() {
             transition={{ delay: 0.6 }}
             className="text-center p-8 rounded-xl border border-[var(--pop-coral)]/30 bg-[var(--pop-coral)]/10 backdrop-blur-sm"
           >
-            <p className="text-gray-300 mb-4">Don't see the right fit? We're always looking for talented people.</p>
+            <p className="text-[var(--text-primary)] mb-4">Don't see the right fit? We're always looking for talented people.</p>
             <a href="mailto:careers@nutriai.com" className="inline-block px-8 py-3 bg-gradient-to-r from-[var(--pop-coral)] via-[var(--pop-amber)] to-[var(--pop-violet)] text-white rounded-lg font-semibold hover:bg-[var(--accent-deep)] transition-all">
               Send Your Resume
             </a>
@@ -170,16 +170,16 @@ export default function CareersPage() {
               <motion.div
                 initial={{ scale: 0.9, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
-                className="w-full max-w-lg p-8 rounded-xl border border-white/10 bg-[#12121c]"
+                className="w-full max-w-lg p-8 rounded-xl border border-[var(--border)] bg-[var(--card-solid)]"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className="text-4xl">{selectedJob.emoji}</div>
-                  <button onClick={() => setSelectedJob(null)} className="text-gray-400 hover:text-white text-xl">✕</button>
+                  <button onClick={() => setSelectedJob(null)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)] text-xl">✕</button>
                 </div>
                 <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-1">{selectedJob.title}</h2>
-                <p className="text-sm text-gray-400 mb-4">{selectedJob.department} · {selectedJob.location} · {selectedJob.type} · {selectedJob.experience}</p>
-                <p className="text-gray-300 mb-6">{selectedJob.description}</p>
+                <p className="text-sm text-[var(--text-muted)] mb-4">{selectedJob.department} · {selectedJob.location} · {selectedJob.type} · {selectedJob.experience}</p>
+                <p className="text-[var(--text-primary)] mb-6">{selectedJob.description}</p>
                 <a
                   href={`mailto:careers@nutriai.com?subject=${encodeURIComponent('Application: ' + selectedJob.title)}`}
                   className="block w-full py-3 bg-gradient-to-r from-[var(--pop-coral)] via-[var(--pop-amber)] to-[var(--pop-violet)] text-white rounded-lg font-semibold hover:opacity-90 transition-all text-center"
