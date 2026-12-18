@@ -56,6 +56,19 @@ export default function OnboardingPage() {
 
   // Draft persistence: a refresh mid-onboarding used to wipe all 5 steps.
   const DRAFT_KEY = 'nutriai_onboarding_draft'
+
+  // Production-readiness: onboarding must never be a trap. A Google (or any)
+  // user with an incomplete profile is routed here and previously had no
+  // log-out control at all. auth.logout() revokes the refresh token
+  // server-side, then clears local auth storage.
+  const [loggingOut, setLoggingOut] = useState(false)
+  const handleLogout = async () => {
+    if (loggingOut) return
+    setLoggingOut(true)
+    try { await auth.logout() } catch { /* local cleanup runs in finally */ }
+    try { localStorage.removeItem(DRAFT_KEY) } catch {}
+    window.location.href = '/'
+  }
   const draftLoaded = useRef(false)
   useEffect(() => {
     try {
@@ -278,6 +291,14 @@ export default function OnboardingPage() {
   return (
       <div className="min-h-screen flex items-center justify-center p-4 relative" style={{ zIndex: 1 }}>
       <ScenicBackdrop />
+      <button type="button" onClick={handleLogout} disabled={loggingOut}
+        aria-label="Log out and return to sign in"
+        style={{ position:'absolute', top:'20px', right:'20px', zIndex:2, background:'transparent',
+          border:'1px solid var(--border)', borderRadius:'999px', padding:'8px 16px',
+          color:'var(--text-muted)', fontSize:'.85rem', fontWeight:600,
+          cursor: loggingOut ? 'wait' : 'pointer' }}>
+        {loggingOut ? 'Logging out…' : 'Log out'}
+      </button>
       {/* Progress Bar */}
       <div className="absolute top-0 left-0 right-0">
         <div className="h-1 bg-white/10">

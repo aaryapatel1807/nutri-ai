@@ -87,8 +87,18 @@ api.interceptors.response.use(
     }
 
     if (error.response?.status === 401) {
+      // Production-readiness port of the trial slice-8 fix: a 401 with NO
+      // stored token means the visitor was never signed in (Navbar calls
+      // /api/stats + /api/meals/today on mount), so signed-out visits to
+      // public pages (/forgot-password, /reset-password, /verify-email,
+      // /help, /privacy, /terms) must not bounce home. Only redirect when
+      // a session actually existed and expired.
+      let hadSession = false
+      try {
+        hadSession = !!(localStorage.getItem(TOKEN_KEY) || localStorage.getItem(REFRESH_KEY))
+      } catch { /* private mode */ }
       clearAuthStorage()
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && hadSession) {
         window.location.href = '/'
       }
     }

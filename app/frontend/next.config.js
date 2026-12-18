@@ -8,6 +8,21 @@ module.exports = {
   // plural/name for the real routes, and /certificates + /quizzes were
   // "coming soon" pages with nothing behind them. Temporary (307) so a
   // real page can take the URL back later without a cached 308 in the way.
+  // Production-readiness: baseline security headers on every page.
+  // No CSP yet — Google Identity Services, web fonts and inline styles
+  // need a tested allowlist first; a guessed CSP would break sign-in.
+  // camera=(self) keeps the barcode scanner working; mic/geo are unused.
+  async headers() {
+    return [{
+      source: '/:path*',
+      headers: [
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+      ],
+    }]
+  },
   async redirects() {
     return [
       { source: '/signup', destination: '/login', permanent: false },
